@@ -44,11 +44,7 @@ with 128 KB and stopped with 64 KB. Yamaha's BIOS knows that a 64 KB computer ca
 drive table, but it clears the wrong entry: G: (the floppy drive in 360 KB format) instead of H:. Then it formats a RAM disk that
 does not exist, on top of itself. The YIS-503IIIR has 128 KB, so nobody noticed. The same routine never ended with 4 MB.
 
-**The second try stopped even earlier.** This time it was the Mac that wrote the floppy: the boot sector looked like that of an
-MS-DOS disk, so macOS mounted the disk at once and wrote its own files over CP/M. Now the boot sector says "0 FATs", which MSX
-does not care about, and macOS leaves the disk alone.
-
-**After that it worked** on the Sanyo, also with a memory mapper, with Turbo Pascal running from the RAM disk.
+**With that routine repaired it worked** on the Sanyo, also with a memory mapper, with Turbo Pascal running from the RAM disk.
 
 **But it could not be shared.** The disk contained Yamaha's code, and a tool that takes it from the user's own ROM would help only
 the few people who have that computer. CP/M itself, however, may be distributed freely. Only the BIOS was missing: the part every
@@ -56,7 +52,8 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Version 0.1 was tested in openMSX and on a real MSX, 0.2 in openMSX only:
+Version 0.1 was tested in openMSX and on a real MSX, and so was 0.2, except that CAPS in BBC BASIC
+is tested in openMSX only:
 
 | | ROM version | this one |
 |---|---|---|
@@ -70,7 +67,7 @@ program, so a CP/M disk must stay in the drive.
 
 ## Versions
 
-- **0.2**: BBC BASIC. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
+- **0.2**: BBC BASIC; it switches CAPS on, because its keywords must be capitals. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
   needs it, and LIST printed garbage; other programs could have failed too.
 - **0.1**: the first version.
 
