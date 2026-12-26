@@ -1,0 +1,43 @@
+; Boot sector for CP/M 2.2 on a 720 KB MSX floppy disk.
+; The disk ROM loads this sector at C000h and calls C01Eh twice, the second
+; time with carry set, RAM in page 0 and the disk system ready.
+; Disk layout (512 byte sectors): 0 this sector, 1-11 CCP and BDOS (the BIOS
+; reads them again at each warm start), 12-20 BIOS, 36 and up the files.
+
+SYSBUF	EQU	8000h		;load here, then move to the final place
+SYSTEM	EQU	0C400h		;CCP
+CBOOT	EQU	0DA00h		;BIOS cold start
+SECTS	EQU	20
+SYSLEN	EQU	2790h
+BDOS	EQU	0F37Dh
+HPHYD	EQU	0FFA7h		;disk ROM: read sectors, the BIOS uses it too
+
+	.z80
+
+	RET	NC
+	DI
+	LD	SP,0BF00h
+	EI
+	LD	A,(0C015h)	;disk type, one or two sides
+	LD	C,A
+	LD	B,SECTS
+	LD	DE,1
+	LD	HL,SYSBUF
+	XOR	A		;drive A, carry clear = read
+	CALL	HPHYD
+	JR	C,ERROR
+	DI
+	LD	HL,SYSBUF
+	LD	DE,SYSTEM
+	LD	BC,SYSLEN
+	LDIR
+	JP	CBOOT
+ERROR:
+	LD	DE,MSG+0C01Eh-100h
+	LD	C,9
+	CALL	BDOS
+	DI
+	HALT
+MSG:	DB	'CP/M: disk read error$'
+
+	END

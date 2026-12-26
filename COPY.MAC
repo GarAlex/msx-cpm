@@ -1,0 +1,379 @@
+; COPY - copies files in CP/M 2.2
+; COPY [d:]name [d:][name]     * and ? are allowed
+	.Z80
+
+BDOS	EQU	5
+SRC	EQU	5Ch
+ARG2	EQU	6Ch
+DMA	EQU	80h
+LF	EQU	10
+CR	EQU	13
+
+	LD	SP,STACK
+	LD	HL,ARG2		;the first OPEN overwrites it: keep it
+	LD	DE,PAT
+	LD	BC,12
+	LDIR
+	LD	DE,M_TITL
+	CALL	PRINT
+	LD	A,(SRC+1)
+	CP	' '
+	LD	DE,M_USE
+	JP	Z,EXIT
+	LD	C,19h		;drives as numbers from 1
+	CALL	BDOS
+	INC	A
+	LD	(CUR),A
+	LD	HL,SRC
+	CALL	SETDRV
+	LD	HL,PAT
+	CALL	SETDRV
+	LD	A,(PAT+1)	;no second name: keep the names
+	CP	' '
+	JR	NZ,FIND
+	LD	HL,PAT+1
+	LD	B,11
+NAMES:	LD	(HL),'?'
+	INC	HL
+	DJNZ	NAMES
+
+FIND:				;list all names first
+	XOR	A
+	LD	(SRC+12),A
+	LD	HL,LIST
+	LD	(NEXT),HL
+	LD	DE,DMA
+	LD	C,1Ah
+	CALL	BDOS
+	LD	C,11h
+FIND1:	LD	DE,SRC
+	CALL	BDOS
+	CP	4
+	JR	NC,FOUND
+	RRCA			;A * 32
+	RRCA
+	RRCA
+	ADD	A,DMA+1
+	LD	L,A
+	LD	H,0
+	LD	DE,(NEXT)
+	LD	B,11
+FIND2:	LD	A,(HL)
+	AND	7Fh
+	LD	(DE),A
+	INC	HL
+	INC	DE
+	DJNZ	FIND2
+	LD	(NEXT),DE
+	LD	HL,(COUNT)
+	INC	HL
+	LD	(COUNT),HL
+	LD	C,12h
+	JR	FIND1
+
+FOUND:
+	LD	HL,(COUNT)
+	LD	A,H
+	OR	L
+	LD	DE,M_NONE
+	JP	Z,EXIT
+	LD	HL,(NEXT)	;the buffer: from the list to the system
+	LD	(BUF),HL
+	EX	DE,HL
+	LD	HL,(6)
+	OR	A
+	SBC	HL,DE
+	ADD	HL,HL		;number of 128 byte records, less one
+	LD	L,H
+	LD	H,0
+	RL	H
+	DEC	HL
+	LD	(ROOM),HL
+	LD	HL,LIST
+	LD	(NEXT),HL
+
+ONE:				;the next file
+	LD	HL,(NEXT)
+	LD	DE,IN+1
+	LD	BC,11
+	LDIR
+	LD	(NEXT),HL
+	LD	A,(SRC)
+	LD	(IN),A
+	LD	A,(PAT)
+	LD	(OUT),A
+	LD	HL,IN+12
+	CALL	CLEAR
+	LD	HL,OUT+12
+	CALL	CLEAR
+	LD	HL,PAT+1	;the new name, ? from the old one
+	LD	DE,OUT+1
+	LD	BC,IN+1
+	LD	A,11
+NEWN:	PUSH	AF
+	LD	A,(HL)
+	CP	'?'
+	JR	NZ,NEWN1
+	LD	A,(BC)
+NEWN1:	LD	(DE),A
+	INC	HL
+	INC	DE
+	INC	BC
+	POP	AF
+	DEC	A
+	JR	NZ,NEWN
+
+	LD	HL,IN
+	CALL	NAME
+	LD	DE,M_TO
+	CALL	PRINT
+	LD	HL,OUT
+	CALL	NAME
+
+	LD	HL,IN		;onto itself?
+	LD	DE,OUT
+	LD	B,12
+SAME:	LD	A,(DE)
+	CP	(HL)
+	JR	NZ,OPEN
+	INC	HL
+	INC	DE
+	DJNZ	SAME
+	LD	DE,M_SAME
+	JP	SKIP
+
+OPEN:
+	LD	DE,IN
+	LD	C,0Fh
+	CALL	BDOS
+	INC	A
+	LD	DE,M_READ
+	JP	Z,EXIT
+	LD	DE,OUT		;already there?
+	LD	C,0Fh
+	CALL	BDOS
+	INC	A
+	JR	Z,MAKE
+	LD	DE,M_ASK
+	CALL	PRINT
+	LD	C,1
+	CALL	BDOS
+	AND	0DFh
+	CP	'Y'
+	LD	DE,M_SKIP
+	JP	NZ,SKIP
+	LD	HL,OUT+12
+	CALL	CLEAR
+	LD	DE,OUT
+	LD	C,13h
+	CALL	BDOS
+MAKE:
+	LD	HL,OUT+12
+	CALL	CLEAR
+	LD	DE,OUT
+	LD	C,16h
+	CALL	BDOS
+	INC	A
+	LD	DE,M_DIR
+	JP	Z,EXIT
+
+PART:				;fill the buffer
+	LD	HL,0
+	LD	(RECS),HL
+	LD	HL,(BUF)
+	LD	(PTR),HL
+READ:
+	CALL	SETDMA
+	LD	DE,IN
+	LD	C,14h
+	CALL	BDOS
+	LD	(ENDF),A
+	OR	A
+	JR	NZ,WRITE
+	LD	HL,(RECS)
+	INC	HL
+	LD	(RECS),HL
+	LD	DE,(ROOM)
+	OR	A
+	SBC	HL,DE
+	JR	C,READ
+WRITE:				;and empty it
+	LD	HL,(BUF)
+	LD	(PTR),HL
+WRITE1:	LD	HL,(RECS)
+	LD	A,H
+	OR	L
+	JR	Z,WRITE2
+	DEC	HL
+	LD	(RECS),HL
+	CALL	SETDMA
+	LD	DE,OUT
+	LD	C,15h
+	CALL	BDOS
+	OR	A
+	JR	Z,WRITE1
+	LD	DE,OUT		;full: remove the part
+	LD	C,10h
+	CALL	BDOS
+	LD	HL,OUT+12
+	CALL	CLEAR
+	LD	DE,OUT
+	LD	C,13h
+	CALL	BDOS
+	LD	DE,M_FULL
+	JP	EXIT
+WRITE2:	LD	A,(ENDF)
+	OR	A
+	JR	Z,PART
+	LD	DE,OUT
+	LD	C,10h
+	CALL	BDOS
+	INC	A
+	LD	DE,M_WRIT
+	JP	Z,EXIT
+	LD	HL,(DONE)
+	INC	HL
+	LD	(DONE),HL
+	LD	DE,M_CRLF
+SKIP:
+	CALL	PRINT
+	LD	HL,(COUNT)
+	DEC	HL
+	LD	(COUNT),HL
+	LD	A,H
+	OR	L
+	JP	NZ,ONE
+	LD	DE,M_CRLF
+	LD	A,1
+	LD	(OK),A
+
+EXIT:				;message DE and the number of files
+	CALL	PRINT
+	LD	HL,(DONE)
+	LD	A,H
+	OR	L
+	LD	A,(OK)
+	OR	H
+	OR	L
+	JR	Z,QUIT
+	LD	DE,M_DONE
+	CALL	PRINT
+	LD	HL,(DONE)
+	CALL	NUMBER
+	LD	DE,M_CRLF
+	CALL	PRINT
+QUIT:
+	JP	0
+
+SETDMA:				;and go on 128 bytes
+	LD	HL,(PTR)
+	PUSH	HL
+	LD	DE,128
+	ADD	HL,DE
+	LD	(PTR),HL
+	POP	DE
+	LD	C,1Ah
+	JP	BDOS
+SETDRV:
+	LD	A,(HL)
+	OR	A
+	RET	NZ
+	LD	A,(CUR)
+	LD	(HL),A
+	RET
+CLEAR:
+	LD	B,21
+CLEAR1:	LD	(HL),0
+	INC	HL
+	DJNZ	CLEAR1
+	RET
+PRINT:
+	LD	C,9
+	JP	BDOS
+NAME:				;print the name in the FCB at HL
+	LD	A,(HL)
+	ADD	A,'A'-1
+	CALL	CHAR
+	LD	A,':'
+	CALL	CHAR
+	INC	HL
+	LD	B,8
+	CALL	NAME1
+	LD	A,(HL)
+	CP	' '
+	RET	Z
+	LD	A,'.'
+	CALL	CHAR
+	LD	B,3
+NAME1:	LD	A,(HL)
+	CP	' '
+	CALL	NZ,CHAR
+	INC	HL
+	DJNZ	NAME1
+	RET
+CHAR:
+	PUSH	HL
+	PUSH	BC
+	LD	E,A
+	LD	C,2
+	CALL	BDOS
+	POP	BC
+	POP	HL
+	RET
+NUMBER:				;0-999
+	LD	C,0
+	LD	DE,100
+	CALL	DIGIT
+	LD	DE,10
+	CALL	DIGIT
+	LD	A,L
+	ADD	A,'0'
+	JR	CHAR
+DIGIT:
+	LD	B,'0'
+DIGIT1:	OR	A
+	SBC	HL,DE
+	JR	C,DIGIT2
+	INC	B
+	LD	C,1
+	JR	DIGIT1
+DIGIT2:	ADD	HL,DE
+	LD	A,C
+	OR	A
+	RET	Z
+	LD	A,B
+	JR	CHAR
+
+M_TITL:	DB	'COPY 1.0  for CP/M 2.2',CR,LF,'$'
+M_USE:	DB	'COPY name d:       to drive d:',CR,LF
+	DB	'COPY *.COM H:      several files',CR,LF
+	DB	'COPY old new       with a new name',CR,LF,'$'
+M_NONE:	DB	'No such file',CR,LF,'$'
+M_TO:	DB	' -> $'
+M_SAME:	DB	'  the same file, not copied',CR,LF,'$'
+M_ASK:	DB	CR,LF,'  Already there. Replace (Y/N)? $'
+M_SKIP:	DB	'  not copied'
+M_CRLF:	DB	CR,LF,'$'
+M_READ:	DB	CR,LF,'Cannot read it',CR,LF,'$'
+M_DIR:	DB	CR,LF,'No room for more names',CR,LF,'$'
+M_FULL:	DB	CR,LF,'The disk is full, not copied',CR,LF,'$'
+M_WRIT:	DB	CR,LF,'Write error',CR,LF,'$'
+M_DONE:	DB	'Files copied: $'
+
+CUR:	DB	0
+OK:	DB	0
+ENDF:	DB	0
+COUNT:	DW	0
+DONE:	DW	0
+RECS:	DW	0
+ROOM:	DW	0
+BUF:	DW	0
+PTR:	DW	0
+NEXT:	DW	0
+PAT:	DS	12
+IN:	DS	36
+OUT:	DS	36
+	DS	64
+STACK:
+LIST:
+	END

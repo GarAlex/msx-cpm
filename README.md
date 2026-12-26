@@ -1,0 +1,100 @@
+# CP/M 2.2 for MSX, on a floppy
+
+Version 0.1, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
+
+- CCP and BDOS: the original Digital Research source, free to use since 2022 (`dri/LICENSE.txt`).
+- BIOS, boot sector and `COPY`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
+  layout, so the diskettes are compatible, but none of its code is used.
+
+## Using it
+
+You need an MSX2 or later with 64 KB of RAM and a 720 KB drive. With a memory mapper of 128 KB or more there is also a RAM disk, H:.
+
+Write `cpm22-free.dsk` to a 720 KB diskette. **This erases the diskette.** Look up the drive's name first, because the same
+command would erase any other disk too.
+
+- macOS: `diskutil list external`, then for example `diskutil unmountDisk disk4` and
+  `sudo dd if=cpm22-free.dsk of=/dev/rdisk4 bs=9216`. If macOS then says that the disk is not readable, choose Ignore.
+- Linux: `lsblk`, then `sudo dd if=cpm22-free.dsk of=/dev/sdX bs=9216`
+- Windows: any program that writes raw 720 KB floppy images.
+
+Put it in drive A: and switch the MSX on. Some first commands:
+
+    DIR           STAT              PIP H:=A:*.*[V]
+    ASM HI        CC HELLO          DDT HI.COM
+    LOAD HI       CLINK HELLO       F83
+    HI            HELLO
+
+It is a CP/M disk: MSX-DOS and modern computers cannot read its files. In openMSX, use the image as drive A.
+
+## How this came about
+
+This started with a question: was CP/M 2.2 ever available for MSX? Almost everybody used MSX-DOS, which understands CP/M
+programs, so few people asked. There was a CP/M 3 disk from RVS Datentechnik in Germany (1987), but no 2.2 disk could be found.
+
+**It was in a ROM.** The Yamaha YIS-503IIIR, the MSX2 used in Soviet school classes, has "MSX-2 CP/M V2.2, NET-SHELL Version"
+of 29 October 1987 in an internal ROM, started with `CALL CPM`. The pupils' computers had no disk drive: programs came over the
+class network and were kept in a RAM disk, drive H:. We saved the ROMs of a real one with a small program from an SD card.
+
+**It could already read floppies.** The BIOS in that ROM calls the MSX disk ROM through the documented hook at FFA7h. So a
+bootable disk needed only a boot sector of 71 bytes that loads the same code at the same address. It worked in the emulator.
+
+**Then a real Sanyo stopped at a blue screen.** Only the function key line was there. In the emulator the same machine worked
+with 128 KB and stopped with 64 KB. Yamaha's BIOS knows that a 64 KB computer cannot have the RAM disk and removes it from its
+drive table, but it clears the wrong entry: G: (the floppy drive in 360 KB format) instead of H:. Then it formats a RAM disk that
+does not exist, on top of itself. The YIS-503IIIR has 128 KB, so nobody noticed. The same routine never ended with 4 MB.
+
+**The second try stopped even earlier.** This time it was the Mac that wrote the floppy: the boot sector looked like that of an
+MS-DOS disk, so macOS mounted the disk at once and wrote its own files over CP/M. Now the boot sector says "0 FATs", which MSX
+does not care about, and macOS leaves the disk alone.
+
+**After that it worked** on the Sanyo, also with a memory mapper, with Turbo Pascal running from the RAM disk.
+
+**But it could not be shared.** The disk contained Yamaha's code, and a tool that takes it from the user's own ROM would help only
+the few people who have that computer. CP/M itself, however, may be distributed freely. Only the BIOS was missing: the part every
+computer maker had to write. So we write one for MSX.
+
+## What is different from the ROM version
+
+Version 0.1, tested in openMSX, and the free disk also on a real MSX:
+
+| | ROM version | this one |
+|---|---|---|
+| RAM disk H: | at most 36 pages after our repair, 508 KB | the whole mapper: 60 KB of 128 KB, 3.9 MB of 4 MB |
+| after every program | reads CCP and BDOS from the floppy | from a copy in the video memory; a checksum tells when a program has overwritten it, then from the floppy |
+| function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, H:, SUBMIT, USER, SAVE |
+| a drive that does not exist | error, then the old drive | the same; the system never starts on it |
+
+Not done yet: the second floppy drive, 360 KB disks, MSX1, BBC BASIC. The CCP looks at A: after every
+program, so a CP/M disk must stay in the drive.
+
+## Building
+
+You need Python 3 and Microsoft's M80.COM (not included). `M80=/path/to/M80.COM python3 mksystem.py` makes `build/CPM.SYS`,
+sectors 1 to 20 of the disk. `M80=/path/to/M80.COM python3 mkdisk.py OUT.dsk langs/*` makes the whole disk with the files in
+`tools/`. `core.py` rewrites the Digital
+Research source for M80 on the fly; `dri/` holds it unchanged. Compared with the CP/M in the Yamaha ROM, CCP and BDOS differ
+only in serial numbers, the spelling of messages and one later patch of Digital Research.
+
+## What may go on the free disk
+
+Checked on 2026-12-25 on the authors' own pages. "Source" means we can build it ourselves.
+
+| Program | Terms | Source |
+|---|---|---|
+| PIP, STAT, ED, SUBMIT, ASM, DDT (Digital Research) | free since 2022, "CP/M and its derivatives" | PL/M for the first four, assembler for ASM; for DDT only the program |
+| BDS C 1.x compiler, linker, library (Leor Zolman) | public domain since 20 Sep 2002 | yes |
+| F83 Forth (Laxen, Perry) | public domain according to its distribution disk | yes, in Forth |
+| BBC BASIC Z80 (R. T. Russell) | free, also changed, with acknowledgement | yes |
+| ZSM4 assembler, TED editor (Hector Peraza) | GPL 2 | yes |
+| Z8E debugger, FreeCalc spreadsheet | source published, terms to be checked | yes |
+| CamelForth | GPL 3 | yes |
+
+PASTA/80 (GPL 3) is a Turbo Pascal 3 compatible cross compiler: it runs on a modern computer, its programs run on CP/M and
+may be distributed. The PL/M tools can be rebuilt with uplm80 (GPL 3).
+
+On `cpm22-free.dsk` now: the Digital Research tools with XSUB, LOAD and DUMP, BDS C 1.50a, F83 2.1.0, our COPY, and two small samples,
+HI.ASM and HELLO.C. 22 files, 150 KB. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
+is left out, because one record of it is damaged, and so is DSKMAINT.COM, a disk tool of Xerox.
+
+Not on the free disk: Turbo Pascal, MBASIC, M80 and L80, WordStar, dBASE, muLISP, and everything from the Yamaha ROM.

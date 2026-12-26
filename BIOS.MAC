@@ -1,0 +1,798 @@
+; BIOS of CP/M 2.2 for MSX2 computers with a 720 KB floppy drive
+; Own code. The disk layout is that of the CP/M in the Yamaha YIS-503IIIR ROM,
+; so the diskettes are compatible.
+;
+; CCP C400h, BDOS CC00h, BIOS DA00h, end below EB90h: the disk ROM has its
+; buffers above. CP/M programs see RAM in all four pages. For the screen,
+; the keyboard and the disk, GATE puts the main ROM into page 0 for a moment;
+; the stack is then in page 3, because the caller's may be in page 0.
+;
+; A: the floppy    H: RAM disk in the memory mapper, pages 4 and up
+
+	.Z80
+
+BASE	EQU	0C400h
+BDOS	EQU	BASE+806h
+LIMIT	EQU	0EB90h
+CORLEN	EQU	1600h		;CCP and BDOS
+CDISK	EQU	0004h
+MEDIA	EQU	0F9h
+CR	EQU	13
+LF	EQU	10
+
+MSXVER	EQU	002Dh		;main ROM
+INITXT	EQU	006Ch
+CHSNS	EQU	009Ch
+CHGET	EQU	009Fh
+CHPUT	EQU	00A2h
+LPTOUT	EQU	00A5h
+LPTSTT	EQU	00A8h
+DSPFNK	EQU	00CFh
+PHYDIO	EQU	0FFA7h		;disk ROM
+FNKSTR	EQU	0F87Fh		;system variables
+LINL40	EQU	0F3AEh
+DSKBUF	EQU	0F351h
+RAMAD	EQU	0F341h		;slots of the RAM, pages 0 to 3
+SCRMOD	EQU	0FCAFh
+EXPTBL	EQU	0FCC1h
+
+	JP	BOOT
+WBOOTE:	JP	WBOOT
+	JP	CONST
+	JP	CONIN
+	JP	CONOUT
+	JP	LIST
+	JP	PUNCH
+	JP	READER
+	JP	HOME
+	JP	SELDSK
+	JP	SETTRK
+	JP	SETSEC
+	JP	SETDMA
+	JP	READ
+	JP	WRITE
+	JP	LISTST
+	JP	SECTRN
+
+;---- characters
+
+CONST:
+	LD	HL,CHSNS
+	CALL	ROMCAL
+	LD	A,0
+	RET	Z
+	DEC	A
+	RET
+CONIN:
+	LD	HL,CHGET
+	JR	ROMCAL
+CONOUT:
+	LD	A,C
+	LD	HL,CHPUT
+	JR	ROMCAL
+LIST:
+	LD	A,C
+	LD	HL,LPTOUT
+	JR	ROMCAL
+LISTST:
+	LD	HL,LPTSTT
+	JR	ROMCAL
+READER:
+	LD	A,1Ah
+PUNCH:
+	RET
+
+ROMCAL:				;call HL in the main ROM, IX and IY stay
+	PUSH	IX
+	PUSH	IY
+	LD	(GO+1),HL
+	CALL	GATE
+	POP	IY
+	POP	IX
+	RET
+
+;---- main ROM in page 0 and back
+
+GATEH:				;call HL, with HL as saved before
+	LD	(GO+1),HL
+	LD	HL,(SAVHL)
+GATE:
+	DI
+	LD	(GATESP),SP
+	LD	SP,GATESK
+	PUSH	AF
+	CALL	ROM0
+	POP	AF
+	EI
+	CALL	GO
+	DI
+	PUSH	AF
+	CALL	RAM0
+	POP	AF
+	LD	SP,(GATESP)
+	EI
+	RET
+GO:	JP	0
+
+ROM0:				;only A is changed. BOOT fills in the slots
+	IN	A,(0A8h)
+	AND	0FCh
+ROMPRI:	OR	0
+	OUT	(0A8h),A
+	RET			;NOP if both are in one main slot
+	LD	A,(0FFFFh)
+	CPL
+	AND	0FCh
+ROMSUB:	OR	0
+	LD	(0FFFFh),A
+	RET
+RAM0:
+	IN	A,(0A8h)
+	AND	0FCh
+RAMPRI:	OR	0
+	OUT	(0A8h),A
+RAMONE:	RET			;NOP if both are in the same main slot
+	LD	A,(0FFFFh)
+	CPL
+	AND	0FCh
+RAMSUB:	OR	0
+	LD	(0FFFFh),A
+	RET
+ROMONE	EQU	ROMPRI+4
+
+INTR:				;interrupt with RAM in page 0
+	LD	(INTSP),SP
+	LD	SP,INTSK
+	PUSH	AF
+	CALL	ROM0
+	CALL	38h
+	DI
+	CALL	RAM0
+	POP	AF
+	LD	SP,(INTSP)
+	EI
+	RET
+
+P0C:	LD	(SAVHL),HL	;the MSX slot calls, for programs
+	LD	HL,0Ch
+	JP	GATEH
+P14:	LD	(SAVHL),HL
+	LD	HL,14h
+	JP	GATEH
+P24:	LD	(SAVHL),HL
+	LD	HL,24h
+	JP	GATEH
+P30:	EX	(SP),HL		;slot and address follow the RST 30h
+	PUSH	AF
+	PUSH	DE
+	LD	D,(HL)
+	INC	HL
+	LD	E,0
+	PUSH	DE
+	POP	IY
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	INC	HL
+	PUSH	DE
+	POP	IX
+	POP	DE
+	POP	AF
+	EX	(SP),HL
+P1C:	LD	(SAVHL),HL
+	LD	HL,1Ch
+	JP	GATEH
+
+;---- disk
+
+HOME:
+	LD	A,(DIRTY)	;the disk may have been changed
+	OR	A
+	JR	NZ,HOME1
+	LD	(VALID),A
+HOME1:	LD	BC,0
+SETTRK:
+	LD	(TRACK),BC
+	RET
+SETSEC:
+	LD	A,C
+	LD	(SECTOR),A
+	RET
+SETDMA:
+	LD	(DMA),BC
+	RET
+SECTRN:
+	LD	H,B
+	LD	L,C
+	RET
+
+SELDSK:
+	LD	A,C
+	LD	HL,DPHA
+	OR	A
+	JR	Z,SEL1
+	CP	7
+	JR	NZ,SEL0
+	LD	A,(PAGES)	;is there a RAM disk?
+	OR	A
+	LD	A,C
+	LD	HL,DPHH
+	JR	NZ,SEL1
+SEL0:	LD	HL,0
+	RET
+SEL1:	LD	(DRIVE),A
+	RET
+
+READ:
+	LD	(DISKSP),SP
+	LD	SP,DISKSK
+	LD	A,(DRIVE)
+	CP	7
+	JR	Z,RREAD
+	XOR	A
+	LD	(UNACNT),A
+	INC	A
+	LD	(NEED),A
+	CALL	GETSEC
+	OR	A
+	JR	NZ,DONE
+	LD	DE,(DMA)
+	LD	BC,128
+	LDIR
+	JR	DONE		;A is 0
+
+RREAD:
+	CALL	RADDR
+	LD	DE,TEMP
+	LD	BC,128
+	LDIR
+	CALL	RBACK
+	LD	HL,TEMP
+	LD	DE,(DMA)
+	LD	BC,128
+	LDIR
+	XOR	A
+DONE:	LD	SP,(DISKSP)
+	RET
+
+WRITE:
+	LD	(DISKSP),SP
+	LD	SP,DISKSK
+	LD	A,(DRIVE)
+	CP	7
+	JR	Z,RWRITE
+	LD	A,C
+	LD	(WTYPE),A
+	CALL	UNALL
+	CALL	GETSEC
+	OR	A
+	JR	NZ,DONE
+	EX	DE,HL
+	LD	HL,(DMA)
+	LD	BC,128
+	LDIR
+	LD	A,1
+	LD	(DIRTY),A
+	LD	A,(WTYPE)	;1 = directory, write it now
+	CP	1
+	LD	A,0
+	CALL	Z,FLUSH
+	JR	DONE
+
+RWRITE:
+	LD	HL,(DMA)
+	LD	DE,TEMP
+	LD	BC,128
+	LDIR
+	CALL	RADDR
+	EX	DE,HL
+	LD	HL,TEMP
+	LD	BC,128
+	LDIR
+	CALL	RBACK
+	XOR	A
+	JR	DONE
+
+RADDR:				;RAM disk: page into 4000h, HL = address
+	LD	A,(TRACK)
+	ADD	A,4
+	OUT	(0FDh),A
+	LD	A,(SECTOR)
+	LD	H,A
+	LD	L,0
+	SRL	H
+	RR	L
+	SET	6,H
+	RET
+RBACK:	LD	A,2
+	OUT	(0FDh),A
+	RET
+
+; A new block (type 2) holds nothing yet: when its records come one after the
+; other, the sectors need not be read before they are written.
+UNALL:
+	LD	A,(WTYPE)
+	CP	2
+	JR	NZ,UNA1
+	LD	A,16
+	LD	(UNACNT),A
+	LD	HL,(TRACK)
+	LD	(UNATRK),HL
+	LD	A,(SECTOR)
+	LD	(UNASEC),A
+UNA1:	LD	A,(UNACNT)
+	OR	A
+	JR	Z,UNA3
+	LD	HL,(TRACK)
+	LD	DE,(UNATRK)
+	OR	A
+	SBC	HL,DE
+	JR	NZ,UNA3
+	LD	A,(SECTOR)
+	LD	HL,UNASEC
+	CP	(HL)
+	JR	NZ,UNA3
+	INC	A		;the record expected next
+	CP	36
+	JR	C,UNA2
+	INC	DE
+	LD	(UNATRK),DE
+	XOR	A
+UNA2:	LD	(HL),A
+	LD	HL,UNACNT
+	DEC	(HL)
+	XOR	A
+	JR	UNA4
+UNA3:	XOR	A
+	LD	(UNACNT),A
+	INC	A
+UNA4:	LD	(NEED),A
+	RET
+
+GETSEC:				;HL = address of the record in SECBUF
+	LD	HL,(TRACK)	;9 sectors in a track
+	LD	D,H
+	LD	E,L
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,DE
+	EX	DE,HL
+	LD	A,(SECTOR)
+	RRCA
+	RRCA
+	AND	0Fh
+	LD	C,A
+	LD	B,0
+	LD	HL,SKEW
+	ADD	HL,BC
+	LD	L,(HL)
+	LD	H,0
+	ADD	HL,DE
+	LD	A,(VALID)
+	OR	A
+	JR	Z,GETS1
+	LD	DE,(BUFSEC)
+	PUSH	HL
+	SBC	HL,DE
+	POP	HL
+	JR	Z,GETS2
+GETS1:	PUSH	HL
+	CALL	FLUSH
+	POP	HL
+	RET	NZ
+	LD	(BUFSEC),HL
+	LD	A,(NEED)
+	LD	(VALID),A	;0 or 1
+	OR	A
+	LD	A,0		;read
+	CALL	NZ,DISKIO
+	LD	A,0
+	JR	C,GETS3
+	INC	A
+	LD	(VALID),A
+GETS2:	LD	A,(SECTOR)
+	AND	3
+	LD	H,A
+	LD	L,0
+	SRL	H
+	RR	L
+	LD	DE,SECBUF
+	ADD	HL,DE
+	XOR	A
+	RET
+GETS3:	LD	(VALID),A
+	INC	A
+	RET
+
+FLUSH:				;write SECBUF if changed. NZ, A=1: error
+	LD	A,(DIRTY)
+	OR	A
+	RET	Z
+	XOR	A
+	LD	(DIRTY),A
+	INC	A		;write
+	CALL	DISKIO
+	JR	C,FLUERR
+	XOR	A
+	RET
+FLUERR:	XOR	A
+	LD	(VALID),A
+	INC	A
+	RET
+
+DISKIO:				;A = 0 read, 1 write: sector BUFSEC. Carry: error
+	LD	DE,(BUFSEC)
+	LD	HL,SECBUF
+	LD	B,1
+DISKN:	RRCA			;carry = write
+	LD	C,MEDIA
+	LD	A,0		;drive A
+	PUSH	IX
+	PUSH	IY
+	LD	(SAVHL),HL
+	LD	HL,PHYDIO
+	CALL	GATEH
+	POP	IY
+	POP	IX
+	RET
+
+;---- warm start
+
+WBOOT:
+	LD	SP,DISKSK
+	CALL	FLUSH
+	XOR	A
+	LD	(VALID),A
+	CALL	RBACK
+	LD	A,(SCRMOD)	;a program left a graphic screen
+	OR	A
+	CALL	NZ,TEXT
+	LD	A,(VIDEO)
+	OR	A
+	JR	Z,WB1
+	CALL	VLOAD
+	JR	Z,GOCPM
+WB1:	LD	HL,BASE		;the copy was overwritten: from the floppy
+	LD	DE,1
+	LD	B,CORLEN/512
+	XOR	A
+	CALL	DISKN
+	JR	NC,GOCPM
+	LD	HL,M_SYS
+	CALL	PRINT
+	CALL	CONIN
+	JR	WB1
+
+GOCPM:
+	CALL	PAGE0
+	LD	BC,80h
+	CALL	SETDMA
+	LD	A,(CDISK)	;user and drive
+	AND	0Fh
+	LD	C,A
+	CALL	SELDSK
+	LD	A,H
+	OR	L
+	JR	NZ,GOCP1
+	LD	(CDISK),A	;no such drive: back to A:
+GOCP1:	LD	A,(CDISK)
+	LD	C,A
+	JP	BASE
+
+PAGE0:
+	LD	HL,VECT
+PAGE01:	LD	E,(HL)
+	INC	HL
+	LD	A,E
+	INC	A
+	RET	Z
+	LD	D,0
+	LD	A,0C3h
+	LD	(DE),A
+	INC	DE
+	LDI
+	LDI
+	JR	PAGE01
+VECT:	DB	0
+	DW	WBOOTE
+	DB	5
+	DW	BDOS
+	DB	0Ch
+	DW	P0C
+	DB	14h
+	DW	P14
+	DB	1Ch
+	DW	P1C
+	DB	24h
+	DW	P24
+	DB	30h
+	DW	P30
+	DB	38h
+	DW	INTR
+	DB	0FFh
+
+TEXT:	LD	HL,INITXT
+	JP	ROMCAL
+
+PRINT:	LD	A,(HL)
+	OR	A
+	RET	Z
+	INC	HL
+	PUSH	HL
+	LD	C,A
+	CALL	CONOUT
+	POP	HL
+	JR	PRINT
+
+; CCP and BDOS are kept in the last 8 KB of the video memory (1E000h)
+VADDR:				;A = 60h to write, 20h to read
+	PUSH	AF
+	LD	A,7
+	OUT	(99h),A
+	LD	A,8Eh
+	OUT	(99h),A
+	XOR	A
+	OUT	(99h),A
+	POP	AF
+	OUT	(99h),A
+	LD	HL,BASE
+	LD	DE,0		;sum
+	LD	BC,CORLEN
+	RET
+VEND:	XOR	A
+	OUT	(99h),A
+	LD	A,8Eh
+	OUT	(99h),A
+	EI
+	RET
+VLOAD:				;Z: loaded, the sum is right
+	DI
+	LD	A,20h
+	CALL	VADDR
+VL1:	IN	A,(98h)
+	LD	(HL),A
+	INC	HL
+	ADD	A,E
+	LD	E,A
+	JR	NC,VL2
+	INC	D
+VL2:	RLC	E
+	DEC	BC
+	LD	A,B
+	OR	C
+	JR	NZ,VL1
+	CALL	VEND
+	LD	HL,(SUM)
+	OR	A
+	SBC	HL,DE
+	RET
+
+;---- data
+
+DPHA:	DW	0,0,0,0,DIRBUF,DPBA,CSVA,ALVA
+DPBA:	DW	36		;128 byte records in a track
+	DB	4,15,0		;2 KB blocks
+	DW	350,127
+	DB	0C0h,0
+	DW	32,4
+DPHH:	DW	0,0,0,0,DIRBUF,DPBH,0,ALVH
+DPBH:	DW	128		;BOOT sets the rest: a track is a 16 KB page
+HBSH:	DB	4,15,1
+HDSM:	DW	0
+HDRM:	DW	127
+	DB	0C0h,0
+	DW	0,0
+SKEW:	DB	0,3,6,1,4,7,2,5,8
+
+M_SYS:	DB	CR,LF,'Put the CP/M disk in A: and press a key',CR,LF,0
+
+DRIVE:	DB	0
+DIRTY:	DB	0
+VALID:	DB	0
+UNACNT:	DB	0
+VIDEO:	DB	0		;1: a copy of CCP and BDOS is in the video memory
+PAGES:	DB	0		;pages in the RAM disk; 0 = none, 252 at most
+DMA:	DW	80h
+
+;---- cold start
+
+BOOT:
+	DI
+	LD	SP,BOOTSK
+	IM	1
+	LD	A,(EXPTBL)	;where is the main ROM?
+	LD	C,A
+	AND	3
+	LD	(ROMPRI+1),A
+	LD	B,A
+	LD	A,C
+	RRCA
+	RRCA
+	AND	3
+	LD	(ROMSUB+1),A
+	IN	A,(0A8h)	;and the RAM?
+	LD	D,A
+	AND	3
+	LD	(RAMPRI+1),A
+	LD	A,(0FFFFh)
+	CPL
+	AND	3
+	LD	(RAMSUB+1),A
+	LD	A,D		;both in one expanded slot?
+	RLCA
+	RLCA
+	AND	3
+	CP	B
+	JR	NZ,BOOT1
+	BIT	7,C
+	JR	Z,BOOT1
+	XOR	A
+	LD	(ROMONE),A
+	LD	(RAMONE),A
+BOOT1:
+	CALL	PAGE0
+	XOR	A
+	LD	(3),A
+	LD	(CDISK),A
+	CALL	ROM0
+	LD	A,(MSXVER)
+	LD	B,A
+	CALL	RAM0
+	EI
+	PUSH	BC
+	LD	A,B
+	OR	A
+	JR	Z,BOOT2		;MSX1: 40 columns
+	LD	A,80
+	LD	(LINL40),A
+BOOT2:	LD	HL,KEYS
+	LD	DE,FNKSTR
+	LD	BC,160
+	LDIR
+	CALL	TEXT
+	LD	HL,DSPFNK
+	CALL	ROMCAL
+	LD	HL,M_HELO
+	CALL	PRINT
+	LD	HL,(DSKBUF)	;do we end below the buffers of the disk ROM?
+	LD	DE,BIOEND
+	OR	A
+	SBC	HL,DE
+	JR	NC,BOOT3
+	LD	HL,M_MEM
+	CALL	PRINT
+	DI
+	HALT
+BOOT3:
+	LD	A,(RAMAD+1)	;the disk ROM may still be in page 1
+	LD	H,40h
+	CALL	P24
+	LD	A,(RAMAD+2)
+	LD	H,80h
+	CALL	P24
+	CALL	RAMDSK
+	POP	BC
+	LD	A,B
+	OR	A
+	CALL	NZ,VSAVE
+	JP	GOCPM
+
+VSAVE:
+	DI
+	LD	A,60h
+	CALL	VADDR
+VS1:	LD	A,(HL)
+	OUT	(98h),A
+	INC	HL
+	ADD	A,E
+	LD	E,A
+	JR	NC,VS2
+	INC	D
+VS2:	RLC	E
+	DEC	BC
+	LD	A,B
+	OR	C
+	JR	NZ,VS1
+	LD	(SUM),DE
+	LD	A,1
+	LD	(VIDEO),A
+	JP	VEND
+
+RAMDSK:				;count the mapper pages, make drive H:
+	DI
+	XOR	A
+RD1:	DEC	A		;number every page, 255 to 0
+	OUT	(0FDh),A
+	LD	(4000h),A
+	OR	A
+	JR	NZ,RD1
+	LD	B,A
+RD2:	INC	B		;the first one that has another number
+	JR	Z,RD3
+	LD	A,B
+	OUT	(0FDh),A
+	LD	A,(4000h)
+	CP	B
+	JR	Z,RD2
+RD3:	LD	A,B		;0 = all 256
+	OR	A
+	JR	Z,RD4
+	CP	5
+	JR	C,RD9		;64 KB: no RAM disk
+RD4:	SUB	4
+	LD	(PAGES),A
+	LD	L,A
+	LD	H,0
+	ADD	HL,HL
+	ADD	HL,HL
+	CP	33		;up to 512 KB: 2 KB blocks
+	JR	NC,RD5
+	ADD	HL,HL
+	JR	RD7
+RD5:	LD	DE,1F05h	;more: 4 KB blocks, 256 names
+	LD	(HBSH),DE
+	CP	65
+	LD	A,3
+	JR	C,RD6
+	LD	A,1
+RD6:	LD	(HBSH+2),A
+	LD	A,255
+	LD	(HDRM),A
+RD7:	DEC	HL
+	LD	(HDSM),HL
+	LD	A,4
+	OUT	(0FDh),A
+	LD	HL,4000h	;empty directory
+	LD	DE,4001h
+	LD	BC,1FFFh
+	LD	(HL),0E5h
+	LDIR
+RD9:	CALL	RBACK
+	EI
+	RET
+
+M_HELO:	DB	'CP/M 2.2 for MSX  version 0.1',CR,LF
+	DB	'CP/M (C) 1979 Digital Research',CR,LF,0
+M_MEM:	DB	CR,LF,'Not enough memory. Take out disk cartridges.',0
+
+KEYS:	DB	'DIR ',0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'COPY ',0,0,0,0,0,0,0,0,0,0,0
+	DB	'TYPE ',0,0,0,0,0,0,0,0,0,0,0
+	DB	'REN ',0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'ERA ',0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'A:',CR,0,0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'H:',CR,0,0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'SUBMIT ',0,0,0,0,0,0,0,0,0
+	DB	'USER ',0,0,0,0,0,0,0,0,0,0,0
+	DB	'SAVE ',0,0,0,0,0,0,0,0,0,0,0
+
+;---- variables and buffers
+
+SUM:	DS	2
+UNATRK:	DS	2
+UNASEC:	DS	1
+NEED:	DS	1		;1: read the sector before a write
+WTYPE:	DS	1
+SECTOR:	DS	1
+TRACK:	DS	2
+BUFSEC:	DS	2		;sector in SECBUF
+SAVHL:	DS	2
+GATESP:	DS	2
+INTSP:	DS	2
+DISKSP:	DS	2
+	DS	64
+DISKSK:
+BOOTSK	EQU	DISKSK
+	DS	128
+INTSK:
+	DS	256
+GATESK:
+CSVA:	DS	32
+ALVA:	DS	45
+ALVH:	DS	126
+DIRBUF:	DS	128
+TEMP:	DS	128
+SECBUF:	DS	512
+BIOEND:
+	END

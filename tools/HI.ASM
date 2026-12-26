@@ -1,0 +1,7 @@
+; Sample for ASM: ASM HI, LOAD HI, HI
+	ORG	100H
+	LXI	D,MSG
+	MVI	C,9
+	JMP	5
+MSG:	DB	'HELLO FROM ASM',13,10,'$'
+	END
