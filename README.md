@@ -1,6 +1,6 @@
 # CP/M 2.2 for MSX, on a floppy
 
-Version 0.1, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
+Version 0.2, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
 
 - CCP and BDOS: the original Digital Research source, free to use since 2022 (`dri/LICENSE.txt`).
 - BIOS, boot sector and `COPY`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
@@ -23,7 +23,7 @@ Put it in drive A: and switch the MSX on. Some first commands:
     DIR           STAT              PIP H:=A:*.*[V]
     ASM HI        CC HELLO          DDT HI.COM
     LOAD HI       CLINK HELLO       F83
-    HI            HELLO
+    HI            HELLO             BBCBASIC, end with *BYE
 
 It is a CP/M disk: MSX-DOS and modern computers cannot read its files. In openMSX, use the image as drive A.
 
@@ -56,7 +56,7 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Version 0.1, tested in openMSX, and the free disk also on a real MSX:
+Version 0.1 was tested in openMSX and on a real MSX, 0.2 in openMSX only:
 
 | | ROM version | this one |
 |---|---|---|
@@ -65,14 +65,20 @@ Version 0.1, tested in openMSX, and the free disk also on a real MSX:
 | function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, H:, SUBMIT, USER, SAVE |
 | a drive that does not exist | error, then the old drive | the same; the system never starts on it |
 
-Not done yet: the second floppy drive, 360 KB disks, MSX1, BBC BASIC. The CCP looks at A: after every
+Not done yet: the second floppy drive, 360 KB disks, MSX1. The CCP looks at A: after every
 program, so a CP/M disk must stay in the drive.
+
+## Versions
+
+- **0.2**: BBC BASIC. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
+  needs it, and LIST printed garbage; other programs could have failed too.
+- **0.1**: the first version.
 
 ## Building
 
 You need Python 3 and Microsoft's M80.COM (not included). `M80=/path/to/M80.COM python3 mksystem.py` makes `build/CPM.SYS`,
 sectors 1 to 20 of the disk. `M80=/path/to/M80.COM python3 mkdisk.py OUT.dsk langs/*` makes the whole disk with the files in
-`tools/`. `core.py` rewrites the Digital
+`tools/`. `python3 bbcbasic/build.py` makes `langs/BBCBASIC.COM`, about 40 seconds the first time. `core.py` rewrites the Digital
 Research source for M80 on the fly; `dri/` holds it unchanged. Compared with the CP/M in the Yamaha ROM, CCP and BDOS differ
 only in serial numbers, the spelling of messages and one later patch of Digital Research.
 
@@ -93,8 +99,8 @@ Checked on 2026-12-25 on the authors' own pages. "Source" means we can build it 
 PASTA/80 (GPL 3) is a Turbo Pascal 3 compatible cross compiler: it runs on a modern computer, its programs run on CP/M and
 may be distributed. The PL/M tools can be rebuilt with uplm80 (GPL 3).
 
-On `cpm22-free.dsk` now: the Digital Research tools with XSUB, LOAD and DUMP, BDS C 1.50a, F83 2.1.0, our COPY, and two small samples,
-HI.ASM and HELLO.C. 22 files, 150 KB. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
+On `cpm22-free.dsk` now: the Digital Research tools with XSUB, LOAD and DUMP, BDS C 1.50a, F83 2.1.0, BBC BASIC 3.00 with an MSX part
+of our own (see `bbcbasic/`), our COPY, and two small samples, HI.ASM and HELLO.C. 24 files. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
 is left out, because one record of it is damaged, and so is DSKMAINT.COM, a disk tool of Xerox.
 
 Not on the free disk: Turbo Pascal, MBASIC, M80 and L80, WordStar, dBASE, muLISP, and everything from the Yamaha ROM.

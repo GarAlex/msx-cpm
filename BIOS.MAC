@@ -100,6 +100,14 @@ GATE:
 	DI
 	LD	(GATESP),SP
 	LD	SP,GATESK
+	EXX			;the ROM changes the second register set
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	EXX
+	EX	AF,AF'
+	PUSH	AF
+	EX	AF,AF'
 	PUSH	AF
 	CALL	ROM0
 	POP	AF
@@ -109,6 +117,14 @@ GATE:
 	PUSH	AF
 	CALL	RAM0
 	POP	AF
+	EX	AF,AF'
+	POP	AF
+	EX	AF,AF'
+	EXX
+	POP	HL
+	POP	DE
+	POP	BC
+	EXX
 	LD	SP,(GATESP)
 	EI
 	RET
@@ -752,7 +768,7 @@ RD9:	CALL	RBACK
 	EI
 	RET
 
-M_HELO:	DB	'CP/M 2.2 for MSX  version 0.1',CR,LF
+M_HELO:	DB	'CP/M 2.2 for MSX  version 0.2',CR,LF
 	DB	'CP/M (C) 1979 Digital Research',CR,LF,0
 M_MEM:	DB	CR,LF,'Not enough memory. Take out disk cartridges.',0
 

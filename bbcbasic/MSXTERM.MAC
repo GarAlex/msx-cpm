@@ -1,0 +1,161 @@
+; BBC BASIC for our CP/M on MSX: screen, keyboard and clock. Own code; it takes
+; the place of R. T. Russell's PATCH.Z80. Loaded at 100h, exactly 256 bytes.
+
+	.Z80
+
+BDOS	EQU	5
+RG9SAV	EQU	0FFE8h		;bit 1: 50 Hz
+LINLEN	EQU	0F3B0h		;screen width
+CSRY	EQU	0F3DCh		;cursor, from 1
+CSRX	EQU	0F3DDh
+JIFFY	EQU	0FC9Eh		;counts the interrupts
+
+	EXTRN	START
+	GLOBAL	CLRSCN,PUTCSR,GETCSR,PUTIME,GETIME,GETKEY,BYE
+
+	LD	A,(LINLEN)
+	LD	(EDTAB),A
+	LD	HL,(JIFFY)
+	LD	(LAST),HL
+	JP	START
+
+BYE	EQU	0
+
+CLRSCN:	LD	A,12
+OUTA:	PUSH	BC		;write A
+	PUSH	DE
+	PUSH	HL
+	LD	E,A
+	LD	C,2
+	CALL	BDOS
+	POP	HL
+	POP	DE
+	POP	BC
+	RET
+
+PUTCSR:	LD	D,L		;column DE, row HL
+	LD	A,27
+	CALL	OUTA
+	LD	A,'Y'
+	CALL	OUTA
+	LD	A,D
+	ADD	A,32
+	CALL	OUTA
+	LD	A,E
+	ADD	A,32
+	JR	OUTA
+
+GETCSR:	LD	DE,(CSRX)
+	DEC	E
+	LD	D,0
+	LD	HL,(CSRY)
+	DEC	L
+	LD	H,0
+	RET
+
+PUTIME:	LD	(TIME),HL	;DEHL in 1/100 seconds
+	LD	(TIME+2),DE
+	LD	HL,(JIFFY)
+	LD	(LAST),HL
+	RET
+
+GETIME:	PUSH	BC		;DEHL: time. Only DE, HL and A are changed
+	LD	HL,(JIFFY)
+	LD	DE,(LAST)
+	LD	(LAST),HL
+	OR	A
+	SBC	HL,DE		;interrupts since the last call
+	LD	A,(RG9SAV)
+	AND	2
+	JR	Z,HZ60
+	CALL	ADDT		;50 Hz: 2/100 each
+	CALL	ADDT
+	JR	GT9
+HZ60:	LD	DE,5		;60 Hz: 5/300 each. Work in thirds
+GT1:	CALL	DIV3		;HL = HL/3, A = rest
+	LD	B,A
+	LD	C,5
+GT2:	CALL	ADDT
+	DEC	C
+	JR	NZ,GT2
+	LD	A,B		;rest*5 + what was left last time
+	ADD	A,A
+	ADD	A,A
+	ADD	A,B
+	LD	HL,LEFT3
+	ADD	A,(HL)
+	LD	L,A
+	LD	H,0
+	CALL	DIV3
+	LD	(LEFT3),A
+	CALL	ADDT
+GT9:	LD	HL,(TIME)
+	LD	DE,(TIME+2)
+	POP	BC
+	RET
+
+ADDT:	PUSH	HL		;TIME = TIME + HL
+	LD	DE,(TIME)
+	ADD	HL,DE
+	LD	(TIME),HL
+	JR	NC,ADDT1
+	LD	HL,(TIME+2)
+	INC	HL
+	LD	(TIME+2),HL
+ADDT1:	POP	HL
+	RET
+
+DIV3:	LD	B,16
+	XOR	A
+DIV31:	ADD	HL,HL
+	RLA
+	CP	3
+	JR	C,DIV32
+	SUB	3
+	INC	L
+DIV32:	DJNZ	DIV31
+	RET
+
+GETKEY:	PUSH	BC		;wait HL/100 seconds for a key
+	PUSH	HL
+	CALL	GETIME
+	PUSH	HL
+GETK1:	LD	C,6
+	LD	E,0FFh
+	CALL	BDOS
+	OR	A
+	SCF
+	JR	NZ,GETK2
+	CALL	GETIME
+	POP	DE
+	POP	BC
+	PUSH	BC
+	PUSH	DE
+	OR	A
+	SBC	HL,DE
+	SBC	HL,BC
+	JR	C,GETK1
+	OR	A
+GETK2:	POP	HL
+	POP	HL
+	POP	BC
+	RET
+
+TIME:	DW	0,0
+LAST:	DW	0
+LEFT3:	DB	0
+FREE1:
+	DS	0F4h-(FREE1-CLRSCN+0Fh)
+
+EDTAB:	DB	80		;width
+	DB	30,31		;cursor up, down: start and end by single steps
+	DB	11		;HOME: start of line
+	DB	'N' AND 1Fh	;end of line
+	DB	'E' AND 1Fh	;delete to the end
+	DB	8		;BS
+	DB	'U' AND 1Fh	;delete to the start
+	DB	29,28		;cursor left, right
+	DB	127		;DEL
+	DB	18		;INS
+
+	END
