@@ -30,7 +30,7 @@ Drives:
 | | |
 |---|---|
 | A: | the floppy drive, 720 KB; the CP/M disk belongs here |
-| B: | the second drive. With one drive, CP/M asks for the other disk: `Put disk B: in the drive and press a key` |
+| B: | the second drive. With one drive, CP/M asks for the other disk: `Insert diskette for drive B: and press RETURN`. Other keys do nothing |
 | H: | RAM disk, with a memory mapper |
 
 `COPY *.* B:` reads as many files as fit into the memory, then writes them, so with one drive it needs few changes of the disk

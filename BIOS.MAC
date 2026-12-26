@@ -544,7 +544,9 @@ PROM1:	LD	A,(HL)
 	CALL	CHPUT
 	JR	PROM1
 PROM2:	CALL	KILBUF		;keys typed ahead are no answer
-	CALL	CHGET
+PROM3:	CALL	CHGET		;only RETURN: other keys are easily touched
+	CP	CR		;when the disk is changed
+	JR	NZ,PROM3
 	LD	A,CR
 	CALL	CHPUT
 	LD	A,LF
@@ -582,7 +584,9 @@ WB1:	XOR	A
 	JR	NC,GOCPM
 	LD	HL,M_SYS
 	CALL	PRINT
-	CALL	CONIN
+WB2:	CALL	CONIN
+	CP	CR
+	JR	NZ,WB2
 	JR	WB1
 
 GOCPM:
@@ -708,10 +712,10 @@ HDRM:	DW	127
 	DW	0,0
 SKEW:	DB	0,3,6,1,4,7,2,5,8
 
-M_SYS:	DB	CR,LF,'Put the CP/M disk in A: and press a key',CR,LF,0
+M_SYS:	DB	CR,LF,'Insert the CP/M diskette and press RETURN',CR,LF,0
 
-M_CHG:	DB	CR,LF,'Put disk '
-M_CHGD:	DB	'B: in the drive and press a key',0
+M_CHG:	DB	CR,LF,'Insert diskette for drive '
+M_CHGD:	DB	'B: and press RETURN',0
 
 DRIVE:	DB	0
 BUFDRV:	DB	0		;drive of the sector in SECBUF
