@@ -1,9 +1,9 @@
 # CP/M 2.2 for MSX, on a floppy
 
-Version 0.2, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
+Version 0.3, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
 
 - CCP and BDOS: the original Digital Research source, free to use since 2022 (`dri/LICENSE.txt`).
-- BIOS, boot sector and `COPY`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
+- BIOS, boot sector, `COPY` and `NEWDISK`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
   layout, so the diskettes are compatible, but none of its code is used.
 
 ## Using it
@@ -24,6 +24,26 @@ Put it in drive A: and switch the MSX on. Some first commands:
     ASM HI        CC HELLO          DDT HI.COM
     LOAD HI       CLINK HELLO       F83
     HI            HELLO             BBCBASIC, end with *BYE
+
+Drives:
+
+| | |
+|---|---|
+| A: | the floppy drive, 720 KB; the CP/M disk belongs here |
+| B: | the second drive. With one drive, CP/M asks for the other disk: `Put disk B: in the drive and press a key` |
+| H: | RAM disk, with a memory mapper |
+
+`COPY *.* B:` reads as many files as fit into the memory, then writes them, so with one drive it needs few changes of the disk
+(PIP needs more).
+
+A disk for B: must be formatted to 720 KB (by MSX-DOS, MSX-BASIC or a modern computer) and then prepared once:
+
+    NEWDISK       erases the disk in B: and makes it an empty CP/M disk
+    NEWDISK S     the same with the system of A:, so that it can be started
+
+`NEWDISK S` and `COPY *.* B:` make a complete copy of this disk. **CP/M does not notice DOS files on a 720 KB disk and would write
+over them.** DOS disks of other sizes, such as a partition of a hard disk or an SD card, are refused with "Select".
+With one drive stay on A: and use B: for copying: on B: every command asks for A: first.
 
 It is a CP/M disk: MSX-DOS and modern computers cannot read its files. In openMSX, use the image as drive A.
 
@@ -52,21 +72,21 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Version 0.1 was tested in openMSX and on a real MSX, and so was 0.2, except that CAPS in BBC BASIC
-is tested in openMSX only:
+Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC and drive B: are tested in openMSX only:
 
 | | ROM version | this one |
 |---|---|---|
 | RAM disk H: | at most 36 pages after our repair, 508 KB | the whole mapper: 60 KB of 128 KB, 3.9 MB of 4 MB |
 | after every program | reads CCP and BDOS from the floppy | from a copy in the video memory; a checksum tells when a program has overwritten it, then from the floppy |
-| function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, H:, SUBMIT, USER, SAVE |
+| function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, B:, H:, SUBMIT, SAVE |
 | a drive that does not exist | error, then the old drive | the same; the system never starts on it |
 
-Not done yet: the second floppy drive, 360 KB disks, MSX1. The CCP looks at A: after every
+Not done yet: 360 KB disks, MSX1. The CCP looks at A: after every
 program, so a CP/M disk must stay in the drive.
 
 ## Versions
 
+- **0.3**: drive B:, also with a single drive. NEWDISK prepares disks. COPY 1.1 reads several files before it writes.
 - **0.2**: BBC BASIC; it switches CAPS on, because its keywords must be capitals. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
   needs it, and LIST printed garbage; other programs could have failed too.
 - **0.1**: the first version.
@@ -97,7 +117,7 @@ PASTA/80 (GPL 3) is a Turbo Pascal 3 compatible cross compiler: it runs on a mod
 may be distributed. The PL/M tools can be rebuilt with uplm80 (GPL 3).
 
 On `cpm22-free.dsk` now: the Digital Research tools with XSUB, LOAD and DUMP, BDS C 1.50a, F83 2.1.0, BBC BASIC 3.00 with an MSX part
-of our own (see `bbcbasic/`), our COPY, and two small samples, HI.ASM and HELLO.C. 24 files. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
+of our own (see `bbcbasic/`), our COPY and NEWDISK, and two small samples, HI.ASM and HELLO.C. 25 files. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
 is left out, because one record of it is damaged, and so is DSKMAINT.COM, a disk tool of Xerox.
 
 Not on the free disk: Turbo Pascal, MBASIC, M80 and L80, WordStar, dBASE, muLISP, and everything from the Yamaha ROM.

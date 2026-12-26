@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Make the free CP/M 2.2 disk: our boot sector, build/CPM.SYS, COPY and the files in tools/.
+"""Make the free CP/M 2.2 disk: our boot sector, build/CPM.SYS, COPY, NEWDISK and the files in tools/.
 usage: M80=/path/to/M80.COM mkdisk.py OUT.dsk [FILE...]"""
 import glob,os,sys
 sys.dont_write_bytecode=True
 from core import assemble,here
 XLT=[0,3,6,1,4,7,2,5,8];BLK=2048;OFF=4;SPT=9
 P=lambda f:os.path.join(here,f)
-boot=assemble(P('BOOT.MAC'),0x100)[0];copy=assemble(P('COPY.MAC'),0x100)[0]
+boot=assemble(P('BOOT.MAC'),0x100)[0];copy,new=[assemble(P(n+'.MAC'),0x100)[0] for n in('COPY','NEWDISK')]
 d=bytearray(b'\xe5'*737280);s=bytearray(512)
 s[0:11]=b'\xeb\xfe\x90CPM 2.2 '
 # 0 FATs: macOS would mount the disk as a DOS disk and write over CP/M
 s[11:30]=bytes([0,2,2,1,0,0,112,0,0xA0,5,0xF9,3,0,9,0,2,0,0,0])
 assert len(boot)<=512-30;s[30:30+len(boot)]=boot;d[0:512]=s
 b=open(P('build/CPM.SYS'),'rb').read();assert len(b)<=20*512;d[512:512+len(b)]=b
-files=[(b'COPY    COM',copy)]
+files=[(b'COPY    COM',copy),(b'NEWDISK COM',new)]
 for f in sorted(glob.glob(P('tools/*.*')))+sys.argv[2:]:
     a,_,e=os.path.basename(f).upper().partition('.')
     files.append((a.ljust(8)[:8].encode()+e.ljust(3)[:3].encode(),open(f,'rb').read()))

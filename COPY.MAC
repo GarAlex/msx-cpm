@@ -64,6 +64,8 @@ FIND2:	LD	A,(HL)
 	INC	HL
 	INC	DE
 	DJNZ	FIND2
+	INC	DE		;room for the number of records
+	INC	DE
 	LD	(NEXT),DE
 	LD	HL,(COUNT)
 	INC	HL
@@ -92,18 +94,162 @@ FOUND:
 	LD	HL,LIST
 	LD	(NEXT),HL
 
-ONE:				;the next file
+; As many files as fit are read before the first is written: with one drive
+; for A: and B: the disk is changed less often.
+BATCH:
+	LD	HL,(COUNT)
+	LD	A,H
+	OR	L
+	JP	Z,READY
+	LD	HL,(BUF)
+	LD	(PTR),HL
+	LD	HL,(ROOM)
+	LD	(LEFT),HL
 	LD	HL,(NEXT)
+	LD	(RNEXT),HL
+	LD	HL,0
+	LD	(NREAD),HL
+FILL:
+	LD	HL,(NREAD)
+	LD	DE,(COUNT)
+	OR	A
+	SBC	HL,DE
+	JR	Z,EMPTY		;all are read
+	LD	HL,(RNEXT)
+	CALL	INNAME
+	LD	DE,IN
+	LD	C,0Fh
+	CALL	BDOS
+	INC	A
+	LD	DE,M_READ
+	JP	Z,EXIT
+	CALL	READ
+	JR	NC,TOOBIG
+	LD	HL,(RNEXT)	;the whole file is in memory
+	LD	DE,11
+	ADD	HL,DE
+	LD	DE,(RECS)
+	LD	(HL),E
+	INC	HL
+	LD	(HL),D
+	INC	HL
+	LD	(RNEXT),HL
+	LD	HL,(NREAD)
+	INC	HL
+	LD	(NREAD),HL
+	JR	FILL
+TOOBIG:
+	LD	HL,(NREAD)
+	LD	A,H
+	OR	L
+	JR	Z,LONG
+EMPTY:				;write NREAD files
+	LD	HL,(BUF)
+	LD	(PTR),HL
+EMPTY1:	LD	HL,(NREAD)
+	LD	A,H
+	OR	L
+	JR	Z,BATCH
+	DEC	HL
+	LD	(NREAD),HL
+	LD	HL,(NEXT)
+	CALL	INNAME
+	LD	E,(HL)
+	INC	HL
+	LD	D,(HL)
+	LD	(RECS),DE
+	CALL	TARGET
+	JR	C,EMPTY2
+	CALL	WRITE
+	CALL	CLOSE
+	JR	EMPTY1
+EMPTY2:	LD	HL,(RECS)	;skipped: go on behind it
+	LD	H,L
+	LD	A,(RECS+1)
+	LD	L,0
+	SRL	A
+	RR	H
+	RR	L
+	LD	DE,(PTR)
+	ADD	HL,DE
+	LD	(PTR),HL
+	CALL	NEXTF
+	JR	EMPTY1
+
+LONG:				;a file longer than the memory, in parts
+	LD	DE,(RECS)	;it is open, the first part is read
+	PUSH	DE
+	CALL	TARGET
+	POP	DE
+	LD	(RECS),DE
+	JR	C,LONG2
+LONG1:	LD	HL,(BUF)
+	LD	(PTR),HL
+	CALL	WRITE
+	LD	A,(ENDF)
+	OR	A
+	JR	NZ,LONG3
+	LD	HL,(BUF)
+	LD	(PTR),HL
+	LD	HL,(ROOM)
+	LD	(LEFT),HL
+	CALL	READ
+	JR	LONG1
+LONG3:	CALL	CLOSE
+	JP	BATCH
+LONG2:	CALL	NEXTF
+	JP	BATCH
+
+READY:
+	LD	DE,M_CRLF
+	LD	A,1
+	LD	(OK),A
+	JP	EXIT
+
+INNAME:				;HL = place in the list. HL = behind the name
 	LD	DE,IN+1
 	LD	BC,11
 	LDIR
-	LD	(NEXT),HL
-	LD	A,(SRC)
-	LD	(IN),A
-	LD	A,(PAT)
-	LD	(OUT),A
+	PUSH	HL
 	LD	HL,IN+12
 	CALL	CLEAR
+	POP	HL
+	LD	A,(SRC)
+	LD	(IN),A
+	RET
+
+READ:				;to the end (carry) or until LEFT is 0
+	LD	HL,0
+	LD	(RECS),HL
+READ1:	LD	HL,(LEFT)
+	LD	A,H
+	OR	L
+	LD	(ENDF),A
+	RET	Z
+	CALL	SETDMA
+	LD	DE,IN
+	LD	C,14h
+	CALL	BDOS
+	OR	A
+	JR	NZ,READ2
+	LD	HL,(RECS)
+	INC	HL
+	LD	(RECS),HL
+	LD	HL,(LEFT)
+	DEC	HL
+	LD	(LEFT),HL
+	JR	READ1
+READ2:	LD	(ENDF),A
+	LD	HL,(PTR)
+	LD	DE,-128
+	ADD	HL,DE
+	LD	(PTR),HL
+	SCF
+	RET
+
+TARGET:				;print the names, make the new file. Carry: skip it
+	LD	A,(PAT)
+	LD	(OUT),A
 	LD	HL,OUT+12
 	CALL	CLEAR
 	LD	HL,PAT+1	;the new name, ? from the old one
@@ -122,34 +268,26 @@ NEWN1:	LD	(DE),A
 	POP	AF
 	DEC	A
 	JR	NZ,NEWN
-
 	LD	HL,IN
 	CALL	NAME
 	LD	DE,M_TO
 	CALL	PRINT
 	LD	HL,OUT
 	CALL	NAME
-
 	LD	HL,IN		;onto itself?
 	LD	DE,OUT
 	LD	B,12
 SAME:	LD	A,(DE)
 	CP	(HL)
-	JR	NZ,OPEN
+	JR	NZ,THERE
 	INC	HL
 	INC	DE
 	DJNZ	SAME
 	LD	DE,M_SAME
-	JP	SKIP
-
-OPEN:
-	LD	DE,IN
-	LD	C,0Fh
-	CALL	BDOS
-	INC	A
-	LD	DE,M_READ
-	JP	Z,EXIT
-	LD	DE,OUT		;already there?
+SKIP:	CALL	PRINT
+	SCF
+	RET
+THERE:	LD	DE,OUT		;already there?
 	LD	C,0Fh
 	CALL	BDOS
 	INC	A
@@ -161,14 +299,13 @@ OPEN:
 	AND	0DFh
 	CP	'Y'
 	LD	DE,M_SKIP
-	JP	NZ,SKIP
+	JR	NZ,SKIP
 	LD	HL,OUT+12
 	CALL	CLEAR
 	LD	DE,OUT
 	LD	C,13h
 	CALL	BDOS
-MAKE:
-	LD	HL,OUT+12
+MAKE:	LD	HL,OUT+12
 	CALL	CLEAR
 	LD	DE,OUT
 	LD	C,16h
@@ -176,34 +313,14 @@ MAKE:
 	INC	A
 	LD	DE,M_DIR
 	JP	Z,EXIT
+	OR	A
+	RET
 
-PART:				;fill the buffer
-	LD	HL,0
-	LD	(RECS),HL
-	LD	HL,(BUF)
-	LD	(PTR),HL
-READ:
-	CALL	SETDMA
-	LD	DE,IN
-	LD	C,14h
-	CALL	BDOS
-	LD	(ENDF),A
-	OR	A
-	JR	NZ,WRITE
+WRITE:				;RECS records from PTR
 	LD	HL,(RECS)
-	INC	HL
-	LD	(RECS),HL
-	LD	DE,(ROOM)
-	OR	A
-	SBC	HL,DE
-	JR	C,READ
-WRITE:				;and empty it
-	LD	HL,(BUF)
-	LD	(PTR),HL
-WRITE1:	LD	HL,(RECS)
 	LD	A,H
 	OR	L
-	JR	Z,WRITE2
+	RET	Z
 	DEC	HL
 	LD	(RECS),HL
 	CALL	SETDMA
@@ -211,7 +328,7 @@ WRITE1:	LD	HL,(RECS)
 	LD	C,15h
 	CALL	BDOS
 	OR	A
-	JR	Z,WRITE1
+	JR	Z,WRITE
 	LD	DE,OUT		;full: remove the part
 	LD	C,10h
 	CALL	BDOS
@@ -222,9 +339,8 @@ WRITE1:	LD	HL,(RECS)
 	CALL	BDOS
 	LD	DE,M_FULL
 	JP	EXIT
-WRITE2:	LD	A,(ENDF)
-	OR	A
-	JR	Z,PART
+
+CLOSE:
 	LD	DE,OUT
 	LD	C,10h
 	CALL	BDOS
@@ -235,17 +351,15 @@ WRITE2:	LD	A,(ENDF)
 	INC	HL
 	LD	(DONE),HL
 	LD	DE,M_CRLF
-SKIP:
 	CALL	PRINT
+NEXTF:	LD	HL,(NEXT)
+	LD	DE,13
+	ADD	HL,DE
+	LD	(NEXT),HL
 	LD	HL,(COUNT)
 	DEC	HL
 	LD	(COUNT),HL
-	LD	A,H
-	OR	L
-	JP	NZ,ONE
-	LD	DE,M_CRLF
-	LD	A,1
-	LD	(OK),A
+	RET
 
 EXIT:				;message DE and the number of files
 	CALL	PRINT
@@ -344,7 +458,7 @@ DIGIT2:	ADD	HL,DE
 	LD	A,B
 	JR	CHAR
 
-M_TITL:	DB	'COPY 1.0  for CP/M 2.2',CR,LF,'$'
+M_TITL:	DB	'COPY 1.1  for CP/M 2.2',CR,LF,'$'
 M_USE:	DB	'COPY name d:       to drive d:',CR,LF
 	DB	'COPY *.COM H:      several files',CR,LF
 	DB	'COPY old new       with a new name',CR,LF,'$'
@@ -369,7 +483,10 @@ RECS:	DW	0
 ROOM:	DW	0
 BUF:	DW	0
 PTR:	DW	0
-NEXT:	DW	0
+NEXT:	DW	0		;in the list: to be written next
+RNEXT:	DW	0		;to be read next
+NREAD:	DW	0		;files read, but not written
+LEFT:	DW	0		;room for so many records
 PAT:	DS	12
 IN:	DS	36
 OUT:	DS	36

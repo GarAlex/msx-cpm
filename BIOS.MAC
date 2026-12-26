@@ -7,7 +7,8 @@
 ; the keyboard and the disk, GATE puts the main ROM into page 0 for a moment;
 ; the stack is then in page 3, because the caller's may be in page 0.
 ;
-; A: the floppy    H: RAM disk in the memory mapper, pages 4 and up
+; A: B: floppies; with one drive the disk ROM shares it, PROMPT asks for the disk
+; H: RAM disk in the memory mapper, pages 4 and up
 
 	.Z80
 
@@ -29,6 +30,9 @@ LPTOUT	EQU	00A5h
 LPTSTT	EQU	00A8h
 DSPFNK	EQU	00CFh
 PHYDIO	EQU	0FFA7h		;disk ROM
+HPROM	EQU	0F24Fh		;called when the disk must be changed
+DRVTBL	EQU	0FB21h		;number of drives and slot of 4 interfaces
+KILBUF	EQU	0156h		;main ROM
 FNKSTR	EQU	0F87Fh		;system variables
 LINL40	EQU	0F3AEh
 DSKBUF	EQU	0F351h
@@ -227,6 +231,9 @@ SELDSK:
 	LD	HL,DPHA
 	OR	A
 	JR	Z,SEL1
+	DEC	A
+	JR	Z,SELB
+	LD	A,C
 	CP	7
 	JR	NZ,SEL0
 	LD	A,(PAGES)	;is there a RAM disk?
@@ -237,6 +244,55 @@ SELDSK:
 SEL0:	LD	HL,0
 	RET
 SEL1:	LD	(DRIVE),A
+	RET
+SELB:
+	LD	HL,DRVTBL	;the disk ROM counts one drive as two
+	LD	B,4
+SELB1:	ADD	A,(HL)
+	INC	HL
+	INC	HL
+	DJNZ	SELB1
+	CP	2
+	JR	C,SEL0
+	BIT	0,E		;first time since a reset?
+	JR	NZ,SELB2
+	LD	(DISKSP),SP
+	LD	SP,DISKSK
+	CALL	CHECKB
+	LD	SP,(DISKSP)
+	JR	NZ,SEL0
+SELB2:	LD	HL,DPHB
+	LD	A,1
+	JR	SEL1
+
+CHECKB:				;Z: B: can be a CP/M disk
+	CALL	FLUSH
+	RET	NZ
+	LD	(UNACNT),A
+	LD	(VALID),A
+	LD	H,A
+	LD	L,A
+	LD	(BUFSEC),HL
+	INC	A
+	LD	(BUFDRV),A
+	DEC	A
+	CALL	DISKIO		;the boot sector
+	JR	C,CHKB2
+	LD	A,1
+	LD	(VALID),A
+	LD	A,(SECBUF)
+	CP	0EBh
+	JR	Z,CHKB1
+	CP	0E9h
+	JR	NZ,CHKB3
+CHKB1:	LD	HL,(SECBUF+19)	;a DOS disk of another size, perhaps a
+	LD	DE,1440		;hard disk or a card: hands off
+	OR	A
+	SBC	HL,DE
+	RET
+CHKB2:	OR	1
+	RET
+CHKB3:	XOR	A
 	RET
 
 READ:
@@ -334,11 +390,17 @@ UNALL:
 	LD	(UNACNT),A
 	LD	HL,(TRACK)
 	LD	(UNATRK),HL
+	LD	A,(DRIVE)
+	LD	(UNADRV),A
 	LD	A,(SECTOR)
 	LD	(UNASEC),A
 UNA1:	LD	A,(UNACNT)
 	OR	A
 	JR	Z,UNA3
+	LD	A,(DRIVE)
+	LD	HL,UNADRV
+	CP	(HL)
+	JR	NZ,UNA3
 	LD	HL,(TRACK)
 	LD	DE,(UNATRK)
 	OR	A
@@ -388,7 +450,13 @@ GETSEC:				;HL = address of the record in SECBUF
 	LD	A,(VALID)
 	OR	A
 	JR	Z,GETS1
+	LD	A,(DRIVE)
+	LD	E,A
+	LD	A,(BUFDRV)
+	CP	E
+	JR	NZ,GETS1
 	LD	DE,(BUFSEC)
+	OR	A
 	PUSH	HL
 	SBC	HL,DE
 	POP	HL
@@ -398,6 +466,8 @@ GETS1:	PUSH	HL
 	POP	HL
 	RET	NZ
 	LD	(BUFSEC),HL
+	LD	A,(DRIVE)
+	LD	(BUFDRV),A
 	LD	A,(NEED)
 	LD	(VALID),A	;0 or 1
 	OR	A
@@ -441,9 +511,13 @@ DISKIO:				;A = 0 read, 1 write: sector BUFSEC. Carry: error
 	LD	DE,(BUFSEC)
 	LD	HL,SECBUF
 	LD	B,1
+	PUSH	AF
+	LD	A,(BUFDRV)
+	LD	(PHDRV),A
+	POP	AF
 DISKN:	RRCA			;carry = write
 	LD	C,MEDIA
-	LD	A,0		;drive A
+	LD	A,(PHDRV)
 	PUSH	IX
 	PUSH	IY
 	LD	(SAVHL),HL
@@ -451,6 +525,35 @@ DISKN:	RRCA			;carry = write
 	CALL	GATEH
 	POP	IY
 	POP	IX
+	RET
+
+PROMPT:				;from HPROM, main ROM in page 0, A = letter
+	INC	SP		;the disk ROM shall not ask again
+	INC	SP
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	PUSH	IX
+	PUSH	IY
+	LD	(M_CHGD),A
+	LD	HL,M_CHG
+PROM1:	LD	A,(HL)
+	INC	HL
+	OR	A
+	JR	Z,PROM2
+	CALL	CHPUT
+	JR	PROM1
+PROM2:	CALL	KILBUF		;keys typed ahead are no answer
+	CALL	CHGET
+	LD	A,CR
+	CALL	CHPUT
+	LD	A,LF
+	CALL	CHPUT
+	POP	IY
+	POP	IX
+	POP	HL
+	POP	DE
+	POP	BC
 	RET
 
 ;---- warm start
@@ -469,7 +572,9 @@ WBOOT:
 	JR	Z,WB1
 	CALL	VLOAD
 	JR	Z,GOCPM
-WB1:	LD	HL,BASE		;the copy was overwritten: from the floppy
+WB1:	XOR	A
+	LD	(PHDRV),A
+	LD	HL,BASE		;the copy was overwritten: from the floppy
 	LD	DE,1
 	LD	B,CORLEN/512
 	XOR	A
@@ -487,6 +592,7 @@ GOCPM:
 	LD	A,(CDISK)	;user and drive
 	AND	0Fh
 	LD	C,A
+	LD	E,1
 	CALL	SELDSK
 	LD	A,H
 	OR	L
@@ -587,6 +693,7 @@ VL2:	RLC	E
 ;---- data
 
 DPHA:	DW	0,0,0,0,DIRBUF,DPBA,CSVA,ALVA
+DPHB:	DW	0,0,0,0,DIRBUF,DPBA,CSVB,ALVB
 DPBA:	DW	36		;128 byte records in a track
 	DB	4,15,0		;2 KB blocks
 	DW	350,127
@@ -603,7 +710,13 @@ SKEW:	DB	0,3,6,1,4,7,2,5,8
 
 M_SYS:	DB	CR,LF,'Put the CP/M disk in A: and press a key',CR,LF,0
 
+M_CHG:	DB	CR,LF,'Put disk '
+M_CHGD:	DB	'B: in the drive and press a key',0
+
 DRIVE:	DB	0
+BUFDRV:	DB	0		;drive of the sector in SECBUF
+PHDRV:	DB	0
+UNADRV:	DB	0
 DIRTY:	DB	0
 VALID:	DB	0
 UNACNT:	DB	0
@@ -648,6 +761,10 @@ BOOT:
 	LD	(RAMONE),A
 BOOT1:
 	CALL	PAGE0
+	LD	A,0C3h
+	LD	(HPROM),A
+	LD	HL,PROMPT
+	LD	(HPROM+1),HL
 	XOR	A
 	LD	(3),A
 	LD	(CDISK),A
@@ -768,7 +885,7 @@ RD9:	CALL	RBACK
 	EI
 	RET
 
-M_HELO:	DB	'CP/M 2.2 for MSX  version 0.2',CR,LF
+M_HELO:	DB	'CP/M 2.2 for MSX  version 0.3',CR,LF
 	DB	'CP/M (C) 1979 Digital Research',CR,LF,0
 M_MEM:	DB	CR,LF,'Not enough memory. Take out disk cartridges.',0
 
@@ -778,9 +895,9 @@ KEYS:	DB	'DIR ',0,0,0,0,0,0,0,0,0,0,0,0
 	DB	'REN ',0,0,0,0,0,0,0,0,0,0,0,0
 	DB	'ERA ',0,0,0,0,0,0,0,0,0,0,0,0
 	DB	'A:',CR,0,0,0,0,0,0,0,0,0,0,0,0,0
+	DB	'B:',CR,0,0,0,0,0,0,0,0,0,0,0,0,0
 	DB	'H:',CR,0,0,0,0,0,0,0,0,0,0,0,0,0
 	DB	'SUBMIT ',0,0,0,0,0,0,0,0,0
-	DB	'USER ',0,0,0,0,0,0,0,0,0,0,0
 	DB	'SAVE ',0,0,0,0,0,0,0,0,0,0,0
 
 ;---- variables and buffers
@@ -806,6 +923,8 @@ INTSK:
 GATESK:
 CSVA:	DS	32
 ALVA:	DS	45
+CSVB:	DS	32
+ALVB:	DS	45
 ALVH:	DS	126
 DIRBUF:	DS	128
 TEMP:	DS	128

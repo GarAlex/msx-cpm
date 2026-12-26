@@ -1,0 +1,188 @@
+; NEWDISK - make the 720 KB disk in B: an empty CP/M disk
+; NEWDISK      for files only
+; NEWDISK S    also copy the system from A:, so that it can be started
+; The disk must be formatted already. Uses the BIOS directly.
+	.Z80
+
+BDOS	EQU	5
+ARG	EQU	5Dh
+CR	EQU	13
+LF	EQU	10
+OFF	EQU	4		;tracks in front of the directory
+SPT	EQU	36		;records in a track
+DIRREC	EQU	32		;records in the directory
+
+	LD	SP,STACK
+	LD	DE,M_TITL
+	CALL	PRINT
+	LD	A,(ARG)
+	CP	' '
+	JR	Z,ASK
+	CP	'S'
+	JR	NZ,USAGE
+	LD	(SYS),A
+	LD	A,(ARG+1)
+	CP	' '
+	JR	Z,ASK
+USAGE:	LD	DE,M_USE
+	JP	QUIT
+ASK:	LD	DE,M_ASK
+	CALL	PRINT
+	LD	C,1
+	CALL	BDOS
+	AND	0DFh
+	CP	'Y'
+	LD	DE,M_NO
+	JP	NZ,QUIT
+	LD	DE,M_CRLF
+	CALL	PRINT
+
+	LD	HL,BUF		;boot sector: not for DOS, starts nothing
+	LD	DE,BUF+1
+	LD	BC,511
+	LD	(HL),0
+	LDIR
+	LD	HL,HEAD
+	LD	DE,BUF
+	LD	BC,HEADE-HEAD
+	LDIR
+	LD	HL,4
+	LD	(NSYS),HL
+	LD	A,(SYS)
+	OR	A
+	JR	Z,WRSYS
+	LD	HL,OFF*SPT
+	LD	(NSYS),HL
+	LD	(COUNT),HL
+	LD	C,0		;the system tracks of A:
+	LD	DE,1
+	CALL	SELECT
+	LD	HL,0
+	LD	A,13*3		;read
+	CALL	MOVE
+	LD	DE,M_READ
+	JP	NZ,QUIT
+WRSYS:
+	LD	C,1
+	LD	DE,0		;the BIOS looks at the disk
+	CALL	SELECT
+	LD	A,H
+	OR	L
+	LD	DE,M_SEL
+	JP	Z,QUIT
+	LD	HL,(NSYS)
+	LD	(COUNT),HL
+	LD	HL,0
+	LD	A,14*3		;write
+	CALL	MOVE
+	JR	NZ,BAD
+	LD	HL,BUF
+	LD	DE,BUF+1
+	LD	BC,DIRREC*128-1
+	LD	(HL),0E5h
+	LDIR
+	LD	HL,DIRREC
+	LD	(COUNT),HL
+	LD	HL,OFF
+	LD	A,14*3
+	CALL	MOVE
+	JR	NZ,BAD
+	LD	DE,M_OK
+	JR	QUIT
+BAD:	LD	DE,M_WRIT
+QUIT:	CALL	PRINT
+	LD	C,13		;forget what BDOS knew about the disk
+	CALL	BDOS
+	JP	0
+
+MOVE:				;COUNT records from track HL, read or write. NZ: error
+	LD	(WHAT),A
+	LD	(TRACK),HL
+	LD	HL,BUF
+	LD	(DMA),HL
+	XOR	A
+	LD	(SECTOR),A
+MOVE1:	LD	BC,(TRACK)
+	LD	A,10*3
+	CALL	BIOS
+	LD	A,(SECTOR)
+	LD	C,A
+	LD	B,0
+	LD	A,11*3
+	CALL	BIOS
+	LD	BC,(DMA)
+	LD	A,12*3
+	CALL	BIOS
+	LD	HL,(COUNT)
+	DEC	HL
+	LD	(COUNT),HL
+	LD	A,H
+	OR	L
+	LD	C,0
+	JR	NZ,MOVE2
+	INC	C		;the last one: write the buffer too
+MOVE2:	LD	A,(WHAT)
+	CALL	BIOS
+	OR	A
+	RET	NZ
+	LD	HL,(DMA)
+	LD	DE,128
+	ADD	HL,DE
+	LD	(DMA),HL
+	LD	HL,SECTOR
+	INC	(HL)
+	LD	A,(HL)
+	CP	SPT
+	JR	C,MOVE3
+	LD	(HL),0
+	LD	HL,(TRACK)
+	INC	HL
+	LD	(TRACK),HL
+MOVE3:	LD	HL,(COUNT)
+	LD	A,H
+	OR	L
+	JR	NZ,MOVE1
+	RET
+
+SELECT:	LD	A,9*3
+BIOS:				;A = place in the jump table
+	LD	HL,(1)
+	LD	L,A
+	JP	(HL)
+PRINT:	LD	C,9
+	JP	BDOS
+
+HEAD:	DB	0EBh,0FEh,90h,'CPM 2.2 '
+	DW	512		;the numbers of a 720 KB disk, but 0 FATs:
+	DB	2		;so other systems leave it alone
+	DW	1
+	DB	0
+	DW	112,1440
+	DB	0F9h
+	DW	3,9,2,0
+	RET			;C01Eh: nothing to start
+HEADE:
+
+M_TITL:	DB	'NEWDISK 1.0  for CP/M 2.2',CR,LF,'$'
+M_USE:	DB	'NEWDISK      empty disk for files',CR,LF
+	DB	'NEWDISK S    the same with the system of A:',CR,LF,'$'
+M_ASK:	DB	'This erases ALL files on the disk in B:',CR,LF
+	DB	'Go on (Y/N)? $'
+M_NO:	DB	CR,LF,'Nothing changed$'
+M_CRLF:	DB	CR,LF,'$'
+M_READ:	DB	CR,LF,'Cannot read the system from A:$'
+M_SEL:	DB	CR,LF,'B: is not a 720 KB disk$'
+M_WRIT:	DB	CR,LF,'Write error$'
+M_OK:	DB	CR,LF,'The disk is ready$'
+
+SYS:	DB	0
+NSYS:	DW	0		;records of the system tracks to write
+WHAT:	DB	0
+SECTOR:	DB	0
+TRACK:	DW	0
+COUNT:	DW	0
+DMA:	DW	0
+	DS	64
+STACK:
+BUF:
+	END
