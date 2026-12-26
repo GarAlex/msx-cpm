@@ -80,7 +80,7 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC, drive B:, 360 KB disks and MSX1 are tested in openMSX only:
+Tested in openMSX and on a real MSX. MSX1 and 360 KB disks are tested in openMSX only.
 
 | | ROM version | this one |
 |---|---|---|
