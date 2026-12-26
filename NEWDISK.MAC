@@ -1,4 +1,4 @@
-; NEWDISK - make the 720 KB disk in B: an empty CP/M disk
+; NEWDISK - make the disk in B: (720 or 360 KB) an empty CP/M disk
 ; NEWDISK      for files only
 ; NEWDISK S    also copy the system from A:, so that it can be started
 ; NEWDISK F    format it first, with the routine of the disk ROM. Also FS
@@ -56,10 +56,8 @@ ASK:	LD	DE,M_ASK
 	LD	BC,511
 	LD	(HL),0
 	LDIR
-	LD	HL,HEAD
-	LD	DE,BUF
-	LD	BC,HEADE-HEAD
-	LDIR
+	LD	A,0C9h		;C01Eh: RET, nothing to start
+	LD	(BUF+30),A
 	LD	HL,4
 	LD	(NSYS),HL
 	LD	A,(SYS)
@@ -87,6 +85,29 @@ WRSYS:
 	OR	L
 	LD	DE,M_SEL
 	JP	Z,QUIT
+	LD	HL,1		;keep the numbers of its boot sector
+	LD	(COUNT),HL
+	LD	HL,TEMP
+	LD	(DMA),HL
+	LD	HL,0
+	LD	A,13*3
+	CALL	MOVE1ST
+	JR	NZ,BAD
+	LD	A,(TEMP)
+	CP	0EBh
+	JR	Z,KEEP
+	CP	0E9h
+	JR	NZ,NOKEEP
+KEEP:	LD	HL,TEMP+11
+	LD	DE,HEAD+11
+	LD	BC,19
+	LDIR
+	XOR	A		;but 0 FATs, so other systems leave it alone
+	LD	(HEAD+16),A
+NOKEEP:	LD	HL,HEAD
+	LD	DE,BUF
+	LD	BC,30
+	LDIR
 	LD	HL,(NSYS)
 	LD	(COUNT),HL
 	LD	HL,0
@@ -113,10 +134,13 @@ QUIT:	CALL	PRINT
 	JP	0
 
 MOVE:				;COUNT records from track HL, read or write. NZ: error
-	LD	(WHAT),A
-	LD	(TRACK),HL
+	PUSH	HL
 	LD	HL,BUF
 	LD	(DMA),HL
+	POP	HL
+MOVE1ST:
+	LD	(WHAT),A
+	LD	(TRACK),HL
 	XOR	A
 	LD	(SECTOR),A
 MOVE1:	LD	BC,(TRACK)
@@ -257,10 +281,8 @@ HEAD:	DB	0EBh,0FEh,90h,'CPM 2.2 '
 	DW	112,1440
 	DB	0F9h
 	DW	3,9,2,0
-	RET			;C01Eh: nothing to start
-HEADE:
 
-M_TITL:	DB	'NEWDISK 1.1  for CP/M 2.2',CR,LF,'$'
+M_TITL:	DB	'NEWDISK 1.2  for CP/M 2.2',CR,LF,'$'
 M_USE:	DB	'NEWDISK      empty disk for files',CR,LF
 	DB	'NEWDISK S    the same with the system of A:',CR,LF
 	DB	'NEWDISK F    format a new disk first, also FS',CR,LF,'$'
@@ -269,11 +291,11 @@ M_ASK:	DB	'This erases ALL files on the disk in B:',CR,LF
 M_NO:	DB	CR,LF,'Nothing changed$'
 M_CRLF:	DB	CR,LF,'$'
 M_READ:	DB	CR,LF,'Cannot read the system from A:$'
-M_SEL:	DB	CR,LF,'B: cannot be read or is not a 720 KB disk.'
+M_SEL:	DB	CR,LF,'B: cannot be read or is no 720 or 360 KB disk.'
 	DB	CR,LF,'For a new disk use NEWDISK F or NEWDISK FS$'
 M_NOF:	DB	CR,LF,'Drive B: cannot format$'
 M_HARD:	DB	CR,LF,'B: is not a floppy disk, not formatted$'
-M_CHO:	DB	CR,LF,'Take 2 sides, 80 tracks (720 KB): $'
+M_CHO:	DB	CR,LF,'2 sides = 720 KB, 1 side = 360 KB: $'
 M_FMT:	DB	CR,LF,'Formatting...$'
 M_PROT:	DB	CR,LF,'The disk is write protected$'
 M_FERR:	DB	CR,LF,'Formatting failed. Is the disk write protected?$'
@@ -290,6 +312,7 @@ SECTOR:	DB	0
 TRACK:	DW	0
 COUNT:	DW	0
 DMA:	DW	0
+TEMP:	DS	128
 	DS	64
 STACK:
 BUF:

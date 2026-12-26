@@ -228,9 +228,9 @@ SECTRN:
 
 SELDSK:
 	LD	A,C
-	LD	HL,DPHA
+	LD	(CHKDRV),A
 	OR	A
-	JR	Z,SEL1
+	JR	Z,SELA
 	DEC	A
 	JR	Z,SELB
 	LD	A,C
@@ -245,6 +245,17 @@ SEL0:	LD	HL,0
 	RET
 SEL1:	LD	(DRIVE),A
 	RET
+SELA:	LD	A,E		;first time since a reset? Which size is it?
+	RRCA
+	CALL	NC,CHKSTK	;an error comes back at the next read
+	LD	HL,DPHA
+	XOR	A
+	JR	SEL1
+CHKSTK:	LD	(DISKSP),SP
+	LD	SP,DISKSK
+	CALL	CHECK
+	LD	SP,(DISKSP)
+	RET
 SELB:
 	LD	HL,DRVTBL	;the disk ROM counts one drive as two
 	LD	B,4
@@ -256,16 +267,13 @@ SELB1:	ADD	A,(HL)
 	JR	C,SEL0
 	BIT	0,E		;first time since a reset?
 	JR	NZ,SELB2
-	LD	(DISKSP),SP
-	LD	SP,DISKSK
-	CALL	CHECKB
-	LD	SP,(DISKSP)
+	CALL	CHKSTK
 	JR	NZ,SEL0
 SELB2:	LD	HL,DPHB
 	LD	A,1
 	JR	SEL1
 
-CHECKB:				;Z: B: can be a CP/M disk
+CHECK:				;look at the disk in CHKDRV. Z: can be a CP/M disk
 	CALL	FLUSH
 	RET	NZ
 	LD	(UNACNT),A
@@ -273,26 +281,50 @@ CHECKB:				;Z: B: can be a CP/M disk
 	LD	H,A
 	LD	L,A
 	LD	(BUFSEC),HL
-	INC	A
+	LD	A,(CHKDRV)
 	LD	(BUFDRV),A
-	DEC	A
+	XOR	A
 	CALL	DISKIO		;the boot sector
-	JR	C,CHKB2
+	JR	C,CHK3
 	LD	A,1
 	LD	(VALID),A
+	LD	BC,DPB720
 	LD	A,(SECBUF)
 	CP	0EBh
-	JR	Z,CHKB1
+	JR	Z,CHK1
 	CP	0E9h
-	JR	NZ,CHKB3
-CHKB1:	LD	HL,(SECBUF+19)	;a DOS disk of another size, perhaps a
+	LD	A,MEDIA
+	JR	NZ,CHK2		;no numbers there: 720 KB
+CHK1:	LD	HL,(SECBUF+19)	;number of sectors. Another size is perhaps a
 	LD	DE,1440		;hard disk or a card: hands off
 	OR	A
 	SBC	HL,DE
+	LD	A,MEDIA
+	JR	Z,CHK2
+	LD	BC,DPB360
+	ADD	HL,DE
+	LD	DE,720
+	OR	A
+	SBC	HL,DE
+	RET	NZ
+	LD	A,(SECBUF+21)	;F8h: 1 side, 80 tracks. FDh: 2 sides, 40 tracks
+	CP	0F8h
+	JR	NC,CHK2
+	LD	A,0F8h
+CHK2:	LD	E,A		;media byte and parameters for this drive
+	LD	A,(CHKDRV)
+	OR	A
+	LD	A,E
+	JR	NZ,CHK4
+	LD	(MEDTAB),A
+	LD	(DPHA+10),BC
+	XOR	A
 	RET
-CHKB2:	OR	1
+CHK4:	LD	(MEDTAB+1),A
+	LD	(DPHB+10),BC
+	XOR	A
 	RET
-CHKB3:	XOR	A
+CHK3:	OR	1
 	RET
 
 READ:
@@ -515,8 +547,17 @@ DISKIO:				;A = 0 read, 1 write: sector BUFSEC. Carry: error
 	LD	A,(BUFDRV)
 	LD	(PHDRV),A
 	POP	AF
-DISKN:	RRCA			;carry = write
-	LD	C,MEDIA
+DISKN:	PUSH	HL
+	PUSH	AF
+	LD	A,(PHDRV)
+	LD	HL,MEDTAB
+	OR	A
+	JR	Z,DISKN1
+	INC	HL
+DISKN1:	POP	AF
+	LD	C,(HL)
+	POP	HL
+	RRCA			;carry = write
 	LD	A,(PHDRV)
 	PUSH	IX
 	PUSH	IY
@@ -696,9 +737,14 @@ VL2:	RLC	E
 
 ;---- data
 
-DPHA:	DW	0,0,0,0,DIRBUF,DPBA,CSVA,ALVA
-DPHB:	DW	0,0,0,0,DIRBUF,DPBA,CSVB,ALVB
-DPBA:	DW	36		;128 byte records in a track
+DPHA:	DW	0,0,0,0,DIRBUF,DPB720,CSVA,ALVA
+DPHB:	DW	0,0,0,0,DIRBUF,DPB720,CSVB,ALVB
+DPB360:	DW	36		;the same with 170 blocks, as Yamaha has it
+	DB	4,15,1
+	DW	170,127
+	DB	0C0h,0
+	DW	32,4
+DPB720:	DW	36		;128 byte records in a track
 	DB	4,15,0		;2 KB blocks
 	DW	350,127
 	DB	0C0h,0
@@ -721,6 +767,8 @@ DRIVE:	DB	0
 BUFDRV:	DB	0		;drive of the sector in SECBUF
 PHDRV:	DB	0
 UNADRV:	DB	0
+CHKDRV:	DB	0
+MEDTAB:	DB	MEDIA,MEDIA	;media bytes of A: and B:
 DIRTY:	DB	0
 VALID:	DB	0
 UNACNT:	DB	0
@@ -764,7 +812,11 @@ BOOT:
 	LD	(ROMONE),A
 	LD	(RAMONE),A
 BOOT1:
-	CALL	PAGE0
+	LD	A,(0C015h)	;the boot sector is still there
+	CP	0F8h
+	JR	C,BOOT4
+	LD	(MEDTAB),A
+BOOT4:	CALL	PAGE0
 	LD	A,0C3h
 	LD	(HPROM),A
 	LD	HL,PROMPT
@@ -889,7 +941,7 @@ RD9:	CALL	RBACK
 	EI
 	RET
 
-M_HELO:	DB	'CP/M 2.2 for MSX  version 0.3',CR,LF
+M_HELO:	DB	'CP/M 2.2 for MSX  version 0.4',CR,LF
 	DB	'CP/M (C) 1979 Digital Research',CR,LF,0
 M_MEM:	DB	CR,LF,'Not enough memory. Take out disk cartridges.',0
 

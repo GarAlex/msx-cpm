@@ -1,6 +1,6 @@
 # CP/M 2.2 for MSX, on a floppy
 
-Version 0.3, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
+Version 0.4, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
 
 - CCP and BDOS: the original Digital Research source, free to use since 2022 (`dri/LICENSE.txt`).
 - BIOS, boot sector, `COPY` and `NEWDISK`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
@@ -8,9 +8,9 @@ Version 0.3, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 in
 
 ## Using it
 
-You need an MSX2 or later with 64 KB of RAM and a 720 KB drive. With a memory mapper of 128 KB or more there is also a RAM disk, H:.
+You need an MSX2 or later with 64 KB of RAM and a 720 KB or 360 KB drive. With a memory mapper of 128 KB or more there is also a RAM disk, H:.
 
-Write `cpm22-free.dsk` to a 720 KB diskette. **This erases the diskette.** Look up the drive's name first, because the same
+Write `cpm22-free.dsk` to a 720 KB diskette, or `cpm22-360.dsk` (the same files) to a one-sided 360 KB diskette. **This erases the diskette.** Look up the drive's name first, because the same
 command would erase any other disk too.
 
 - macOS: `diskutil list external`, then for example `diskutil unmountDisk disk4` and
@@ -29,7 +29,7 @@ Drives:
 
 | | |
 |---|---|
-| A: | the floppy drive, 720 KB; the CP/M disk belongs here |
+| A: | the floppy drive, 720 KB or 360 KB, recognized by itself; the CP/M disk belongs here |
 | B: | the second drive. With one drive, CP/M asks for the other disk: `Insert diskette for drive B: and press RETURN`. Other keys do nothing |
 | H: | RAM disk, with a memory mapper |
 
@@ -42,9 +42,10 @@ A disk for B: must be prepared once:
     NEWDISK S     the same with the system of A:, so that it can be started
     NEWDISK F     formats it first, for a new disk. NEWDISK FS does all of it
 
-F uses the formatting routine of the MSX disk ROM, which may ask a question of its own: choose two sides, 80 tracks.
+F uses the formatting routine of the MSX disk ROM, which may ask a question of its own: two sides, 80 tracks give 720 KB, one side gives 360 KB. The
+other two commands keep the size that the disk has.
 
-`NEWDISK FS` and `COPY *.* B:` make a complete copy of this disk. **CP/M does not notice DOS files on a 720 KB disk and would write
+`NEWDISK FS` and `COPY *.* B:` make a complete copy of this disk. **CP/M does not notice DOS files on a 720 KB or 360 KB disk and would write
 over them.** DOS disks of other sizes, such as a partition of a hard disk or an SD card, are refused with "Select".
 With one drive stay on A: and use B: for copying: on B: every command asks for A: first.
 
@@ -75,7 +76,7 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC and drive B: are tested in openMSX only:
+Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC, drive B: and 360 KB disks are tested in openMSX only:
 
 | | ROM version | this one |
 |---|---|---|
@@ -84,11 +85,12 @@ Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC
 | function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, B:, H:, SUBMIT, SAVE |
 | a drive that does not exist | error, then the old drive | the same; the system never starts on it |
 
-Not done yet: 360 KB disks, MSX1. The CCP looks at A: after every
+Not done yet: MSX1. The CCP looks at A: after every
 program, so a CP/M disk must stay in the drive.
 
 ## Versions
 
+- **0.4**: 360 KB disks, with the same layout as in Yamaha's CP/M. The question for the other diskette accepts only RETURN.
 - **0.3**: drive B:, also with a single drive. NEWDISK formats and prepares disks. COPY 1.1 reads several files before it writes.
 - **0.2**: BBC BASIC; it switches CAPS on, because its keywords must be capitals. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
   needs it, and LIST printed garbage; other programs could have failed too.
@@ -97,8 +99,8 @@ program, so a CP/M disk must stay in the drive.
 ## Building
 
 You need Python 3 and Microsoft's M80.COM (not included). `M80=/path/to/M80.COM python3 mksystem.py` makes `build/CPM.SYS`,
-sectors 1 to 20 of the disk. `M80=/path/to/M80.COM python3 mkdisk.py OUT.dsk langs/*` makes the whole disk with the files in
-`tools/`. `python3 bbcbasic/build.py` makes `langs/BBCBASIC.COM`, about 40 seconds the first time. `core.py` rewrites the Digital
+sectors 1 to 20 of the disk. `M80=/path/to/M80.COM python3 mkdisk.py OUT.dsk langs/*` makes the whole disk with the files
+in `tools/`; with `-1` before the name it makes the 360 KB one. `python3 bbcbasic/build.py` makes `langs/BBCBASIC.COM`, about 40 seconds the first time. `core.py` rewrites the Digital
 Research source for M80 on the fly; `dri/` holds it unchanged. Compared with the CP/M in the Yamaha ROM, CCP and BDOS differ
 only in serial numbers, the spelling of messages and one later patch of Digital Research.
 
