@@ -117,25 +117,42 @@ in `tools/`; with `-1` before the name it makes the 360 KB one. `python3 bbcbasi
 Research source for M80 on the fly; `dri/` holds it unchanged. Compared with the CP/M in the Yamaha ROM, CCP and BDOS differ
 only in serial numbers, the spelling of messages and one later patch of Digital Research.
 
-## What may go on the free disk
+## Programs and where they come from
 
-Checked on 2026-12-25 on the authors' own pages. "Source" means we can build it ourselves.
+Terms checked on 2026-12-25 on the authors' own pages.
 
-| Program | Terms | Source |
+**On the disk** (25 files):
+
+| Program | Terms | More |
 |---|---|---|
-| PIP, STAT, ED, SUBMIT, ASM, DDT (Digital Research) | free since 2022, "CP/M and its derivatives" | PL/M for the first four, assembler for ASM; for DDT only the program |
-| BDS C 1.x compiler, linker, library (Leor Zolman) | public domain since 20 Sep 2002 | yes |
-| F83 Forth (Laxen, Perry) | public domain according to its distribution disk | yes, in Forth |
-| BBC BASIC Z80 (R. T. Russell) | free, also changed, with acknowledgement | yes |
-| ZSM4 assembler, TED editor (Hector Peraza) | GPL 2 | yes |
-| Z8E debugger, FreeCalc spreadsheet | source published, terms to be checked | yes |
-| CamelForth | GPL 3 | yes |
+| PIP, STAT, ED, SUBMIT, XSUB, ASM, LOAD, DUMP, DDT (Digital Research) | free since 2022, "CP/M and its derivatives" | [licence](http://www.cpm.z80.de/license.html), [programs](http://www.cpm.z80.de/binary.html) (`cpm22-b.zip`), [sources](http://www.cpm.z80.de/source.html) |
+| CCP and BDOS, the core of CP/M (Digital Research) | the same | `dri/` here |
+| BDS C 1.50a: compiler, linker, library (Leor Zolman) | public domain since 20 Sep 2002 | [author's page](https://www.bdsoft.com/resources/bdsc.html) with manual and sources |
+| F83 Forth 2.1.0 (Henry Laxen, Michael Perry) | public domain according to its distribution disk | [ForthHub/F83](https://github.com/ForthHub/F83) |
+| BBC BASIC (Z80) 3.00 (R. T. Russell), with an MSX part of our own | free, also changed, with acknowledgement | [author's page](https://www.bbcbasic.co.uk/bbcbasic/z80basic.html), [sources](https://github.com/davidgiven/cpmish/tree/master/third_party/bbcbasic), our changes in `bbcbasic/` |
+| COPY, NEWDISK, samples HI.ASM and HELLO.C | our own | here |
 
-PASTA/80 (GPL 3) is a Turbo Pascal 3 compatible cross compiler: it runs on a modern computer, its programs run on CP/M and
-may be distributed. The PL/M tools can be rebuilt with uplm80 (GPL 3).
+`cpm22-b.zip` also has DUMP.ASM, left out because one record of it is damaged, and DSKMAINT.COM, a disk tool of Xerox.
 
-On `cpm22-free.dsk` now: the Digital Research tools with XSUB, LOAD and DUMP, BDS C 1.50a, F83 2.1.0, BBC BASIC 3.00 with an MSX part
-of our own (see `bbcbasic/`), our COPY and NEWDISK, and two small samples, HI.ASM and HELLO.C. 25 files. The Digital Research programs are from `cpm22-b.zip` of The Unofficial CP/M Web Site. Its DUMP.ASM
-is left out, because one record of it is damaged, and so is DSKMAINT.COM, a disk tool of Xerox.
+**Not on the disk, but free.** We have not tried these on MSX yet:
 
-Not on the free disk: Turbo Pascal, MBASIC, M80 and L80, WordStar, dBASE, muLISP, and everything from the Yamaha ROM.
+| Program | Terms | More |
+|---|---|---|
+| ZSM4, macro assembler | GPL 2 | [hperaza/ZSM4](https://github.com/hperaza/ZSM4) |
+| TED, screen editor | GPL 2 | [hperaza/TED](https://github.com/hperaza/TED) |
+| CamelForth | GPL 3 | [in cpmish](https://github.com/davidgiven/cpmish/tree/master/third_party/camelforth) |
+| Z8E, debugger | source published, terms not clear to us | [hperaza/Z8E](https://github.com/hperaza/Z8E) |
+| FreeCalc, spreadsheet | source published, terms not clear to us | [hperaza/FreeCalc-Z80](https://github.com/hperaza/FreeCalc-Z80) |
+| PASTA/80, compiler for Turbo Pascal 3 programs; runs on a modern computer | GPL 3 | [pleumann/pasta80](https://github.com/pleumann/pasta80) |
+| uplm80, PL/M compiler, can rebuild PIP, STAT, ED and SUBMIT | GPL 3 | [avwohl/uplm80](https://github.com/avwohl/uplm80) |
+
+**Not on the disk, because they are commercial.** If you have your own copy, it can be used here. The links only tell about them:
+[Turbo Pascal](https://en.wikipedia.org/wiki/Turbo_Pascal), [MBASIC](https://en.wikipedia.org/wiki/MBASIC),
+[M80 and L80](https://en.wikipedia.org/wiki/Microsoft_MACRO-80), [WordStar](https://en.wikipedia.org/wiki/WordStar),
+[dBASE](https://en.wikipedia.org/wiki/DBase), [muLISP](https://en.wikipedia.org/wiki/MuLISP). We tried Turbo Pascal and MBASIC.
+Everything from the [Yamaha](https://www.msx.org/wiki/Yamaha_YIS-503IIIR) ROM is left out too.
+
+To make a disk with more programs, name their files after `langs/*` in the `mkdisk.py` command above.
+
+**Other places:** [The Unofficial CP/M Web Site](http://www.cpm.z80.de/), [cpmish](https://github.com/davidgiven/cpmish) (a free
+CP/M system), [CP/M](https://en.wikipedia.org/wiki/CP/M) on Wikipedia, [openMSX](https://openmsx.org/), the emulator used for our tests.
