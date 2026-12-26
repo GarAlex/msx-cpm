@@ -78,6 +78,15 @@ does not exist, on top of itself. The YIS-503IIIR has 128 KB, so nobody noticed.
 the few people who have that computer. CP/M itself, however, may be distributed freely. Only the BIOS was missing: the part every
 computer maker had to write. So we write one for MSX.
 
+**First for MSX2 only.** The ROM came from an MSX2, and so did the computers we tested on. An MSX2 also has what CP/M likes: 80
+columns, and enough video memory to keep a copy of CCP and BDOS, so the diskette is not needed after every program.
+
+**Then for MSX1 too.** Little was missing. Without that video memory, CP/M reloads from the diskette, as it did on the first CP/M
+computers, and now it checks what it loads: with another diskette in the drive it would have started garbage. DIR had to fit into
+a narrow screen. The surprise was the memory mapper. An MSX2 sets it up when it starts, an MSX1 does not: all four pages showed the
+same memory, and the disk ROM overwrote our boot sector before it could run. But the disk ROM calls the boot sector once before
+that, and there we set up the mapper.
+
 ## What is different from the ROM version
 
 Tested in openMSX and on a real MSX. MSX1 and 360 KB disks are tested in openMSX only.
