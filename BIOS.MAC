@@ -1,4 +1,4 @@
-; BIOS of CP/M 2.2 for MSX2 computers with a 720 KB floppy drive
+; BIOS of CP/M 2.2 for MSX computers with a 720 KB or 360 KB floppy drive
 ; Own code. The disk layout is that of the CP/M in the Yamaha YIS-503IIIR ROM,
 ; so the diskettes are compatible.
 ;
@@ -16,6 +16,7 @@ BASE	EQU	0C400h
 BDOS	EQU	BASE+806h
 LIMIT	EQU	0EB90h
 CORLEN	EQU	1600h		;CCP and BDOS
+DIRCNT	EQU	0C8B2h		;in the DIR command: ANI 3, mksystem.py checks it
 CDISK	EQU	0004h
 MEDIA	EQU	0F9h
 CR	EQU	13
@@ -35,6 +36,7 @@ DRVTBL	EQU	0FB21h		;number of drives and slot of 4 interfaces
 KILBUF	EQU	0156h		;main ROM
 FNKSTR	EQU	0F87Fh		;system variables
 LINL40	EQU	0F3AEh
+LINLEN	EQU	0F3B0h		;width of the screen
 DSKBUF	EQU	0F351h
 RAMAD	EQU	0F341h		;slots of the RAM, pages 0 to 3
 SCRMOD	EQU	0FCAFh
@@ -615,15 +617,23 @@ WBOOT:
 	JR	Z,WB1
 	CALL	VLOAD
 	JR	Z,GOCPM
-WB1:	XOR	A
+WB1:	XOR	A		;MSX1, or the copy was overwritten: from A:
+	LD	(CHKDRV),A
+	CALL	CHECK		;the disk may have another size now
+	JR	NZ,WB3
 	LD	(PHDRV),A
-	LD	HL,BASE		;the copy was overwritten: from the floppy
+	LD	HL,BASE
 	LD	DE,1
 	LD	B,CORLEN/512
 	XOR	A
 	CALL	DISKN
-	JR	NC,GOCPM
-	LD	HL,M_SYS
+	JR	C,WB3
+	CALL	SUMUP		;a disk without the system?
+	LD	HL,(SUM)
+	OR	A
+	SBC	HL,DE
+	JR	Z,GOCPM
+WB3:	LD	HL,M_SYS
 	CALL	PRINT
 WB2:	CALL	CONIN
 	CP	CR
@@ -632,6 +642,12 @@ WB2:	CALL	CONIN
 
 GOCPM:
 	CALL	PAGE0
+	LD	A,(LINLEN)	;40 columns: DIR writes 2 names in a line, not 4
+	CP	64
+	JR	NC,GOCP0
+	LD	A,1
+	LD	(DIRCNT),A
+GOCP0:
 	LD	BC,80h
 	CALL	SETDMA
 	LD	A,(CDISK)	;user and drive
@@ -681,6 +697,22 @@ VECT:	DB	0
 
 TEXT:	LD	HL,INITXT
 	JP	ROMCAL
+
+SUMUP:	LD	HL,BASE		;DE = sum of CCP and BDOS
+	LD	DE,0
+	LD	BC,CORLEN
+SUMU1:	LD	A,(HL)
+	INC	HL
+	ADD	A,E
+	LD	E,A
+	JR	NC,SUMU2
+	INC	D
+SUMU2:	RLC	E
+	DEC	BC
+	LD	A,B
+	OR	C
+	JR	NZ,SUMU1
+	RET
 
 PRINT:	LD	A,(HL)
 	OR	A
@@ -758,10 +790,11 @@ HDRM:	DW	127
 	DW	0,0
 SKEW:	DB	0,3,6,1,4,7,2,5,8
 
-M_SYS:	DB	CR,LF,'Insert the CP/M diskette and press RETURN',CR,LF,0
+M_SYS:	DB	CR,LF,'Insert the CP/M diskette',CR,LF
+	DB	'and press RETURN',CR,LF,0
 
 M_CHG:	DB	CR,LF,'Insert diskette for drive '
-M_CHGD:	DB	'B: and press RETURN',0
+M_CHGD:	DB	'B:',CR,LF,'and press RETURN',0
 
 DRIVE:	DB	0
 BUFDRV:	DB	0		;drive of the sector in SECBUF
@@ -861,6 +894,8 @@ BOOT3:
 	LD	H,80h
 	CALL	P24
 	CALL	RAMDSK
+	CALL	SUMUP
+	LD	(SUM),DE
 	POP	BC
 	LD	A,B
 	OR	A
@@ -874,16 +909,10 @@ VSAVE:
 VS1:	LD	A,(HL)
 	OUT	(98h),A
 	INC	HL
-	ADD	A,E
-	LD	E,A
-	JR	NC,VS2
-	INC	D
-VS2:	RLC	E
 	DEC	BC
 	LD	A,B
 	OR	C
 	JR	NZ,VS1
-	LD	(SUM),DE
 	LD	A,1
 	LD	(VIDEO),A
 	JP	VEND
@@ -941,7 +970,7 @@ RD9:	CALL	RBACK
 	EI
 	RET
 
-M_HELO:	DB	'CP/M 2.2 for MSX  version 0.4',CR,LF
+M_HELO:	DB	'CP/M 2.2 for MSX  version 0.5',CR,LF
 	DB	'CP/M (C) 1979 Digital Research',CR,LF,0
 M_MEM:	DB	CR,LF,'Not enough memory. Take out disk cartridges.',0
 

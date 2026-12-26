@@ -1,4 +1,4 @@
-; Boot sector for CP/M 2.2 on a 720 KB MSX floppy disk.
+; Boot sector for CP/M 2.2 on a 720 KB or 360 KB MSX floppy disk.
 ; The disk ROM loads this sector at C000h and calls C01Eh twice, the second
 ; time with carry set, RAM in page 0 and the disk system ready.
 ; Disk layout (512 byte sectors): 0 this sector, 1-11 CCP and BDOS (the BIOS
@@ -14,7 +14,7 @@ HPHYD	EQU	0FFA7h		;disk ROM: read sectors, the BIOS uses it too
 
 	.z80
 
-	RET	NC
+	JR	NC,FIRST
 	DI
 	LD	SP,0BF00h
 	EI
@@ -32,6 +32,14 @@ HPHYD	EQU	0FFA7h		;disk ROM: read sectors, the BIOS uses it too
 	LD	BC,SYSLEN
 	LDIR
 	JP	CBOOT
+FIRST:				;MSX1 does not set up a memory mapper: without this
+	LD	A,3		;page 0 is the same memory as page 3, and the disk
+	OUT	(0FCh),A	;ROM soon writes there
+	DEC	A
+	OUT	(0FDh),A
+	DEC	A
+	OUT	(0FEh),A
+	RET
 ERROR:
 	LD	DE,MSG+0C01Eh-100h
 	LD	C,9

@@ -1,6 +1,6 @@
 # CP/M 2.2 for MSX, on a floppy
 
-Version 0.4, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 inch drive. It needs no special ROM.
+Version 0.5, 2026-12-25. A CP/M 2.2 system disk for MSX computers with a 3.5 inch drive. It needs no special ROM.
 
 - CCP and BDOS: the original Digital Research source, free to use since 2022 (`dri/LICENSE.txt`).
 - BIOS, boot sector, `COPY` and `NEWDISK`: our own code. We studied how the CP/M in a Yamaha ROM works (see below) and kept its disk
@@ -8,7 +8,11 @@ Version 0.4, 2026-12-25. A CP/M 2.2 system disk for MSX2 computers with a 3.5 in
 
 ## Using it
 
-You need an MSX2 or later with 64 KB of RAM and a 720 KB or 360 KB drive. With a memory mapper of 128 KB or more there is also a RAM disk, H:.
+You need an MSX with 64 KB of RAM and a 720 KB or 360 KB drive. With a memory mapper of 128 KB or more there is also a RAM disk, H:.
+
+On an MSX1 the screen has 37 columns and most CP/M programs expect 80, so their screens can look bad. DIR writes two names in a line
+there. After most programs an MSX1 loads a part of CP/M from the diskette again, as the first CP/M computers did: leave the CP/M
+diskette in A:, or CP/M asks for it. An MSX2 keeps that part in the video memory.
 
 Write `cpm22-free.dsk` to a 720 KB diskette, or `cpm22-360.dsk` (the same files) to a one-sided 360 KB diskette. **This erases the diskette.** Look up the drive's name first, because the same
 command would erase any other disk too.
@@ -30,7 +34,7 @@ Drives:
 | | |
 |---|---|
 | A: | the floppy drive, 720 KB or 360 KB, recognized by itself; the CP/M disk belongs here |
-| B: | the second drive. With one drive, CP/M asks for the other disk: `Insert diskette for drive B: and press RETURN`. Other keys do nothing |
+| B: | the second drive. With one drive, CP/M asks for the other disk: `Insert diskette for drive B:` `and press RETURN`. Other keys do nothing |
 | H: | RAM disk, with a memory mapper |
 
 `COPY *.* B:` reads as many files as fit into the memory, then writes them, so with one drive it needs few changes of the disk
@@ -76,7 +80,7 @@ computer maker had to write. So we write one for MSX.
 
 ## What is different from the ROM version
 
-Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC, drive B: and 360 KB disks are tested in openMSX only:
+Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC, drive B:, 360 KB disks and MSX1 are tested in openMSX only:
 
 | | ROM version | this one |
 |---|---|---|
@@ -85,11 +89,11 @@ Versions 0.1 and 0.2 were tested in openMSX and on a real MSX. CAPS in BBC BASIC
 | function keys | STAT, SUBMIT, PIP, DDT, network programs | DIR, COPY, TYPE, REN, ERA, and with SHIFT A:, B:, H:, SUBMIT, SAVE |
 | a drive that does not exist | error, then the old drive | the same; the system never starts on it |
 
-Not done yet: MSX1. The CCP looks at A: after every
-program, so a CP/M disk must stay in the drive.
+The CCP looks at A: after every program, so a CP/M disk must stay in the drive.
 
 ## Versions
 
+- **0.5**: MSX1, also with a memory mapper that the computer itself does not set up.
 - **0.4**: 360 KB disks, with the same layout as in Yamaha's CP/M. The question for the other diskette accepts only RETURN.
 - **0.3**: drive B:, also with a single drive. NEWDISK formats and prepares disks. COPY 1.1 reads several files before it writes.
 - **0.2**: BBC BASIC; it switches CAPS on, because its keywords must be capitals. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC

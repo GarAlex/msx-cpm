@@ -286,13 +286,13 @@ M_TITL:	DB	'NEWDISK 1.2  for CP/M 2.2',CR,LF,'$'
 M_USE:	DB	'NEWDISK      empty disk for files',CR,LF
 	DB	'NEWDISK S    the same with the system of A:',CR,LF
 	DB	'NEWDISK F    format a new disk first, also FS',CR,LF,'$'
-M_ASK:	DB	'This erases ALL files on the disk in B:',CR,LF
+M_ASK:	DB	'This erases ALL files on disk B:',CR,LF
 	DB	'Go on (Y/N)? $'
 M_NO:	DB	CR,LF,'Nothing changed$'
 M_CRLF:	DB	CR,LF,'$'
 M_READ:	DB	CR,LF,'Cannot read the system from A:$'
-M_SEL:	DB	CR,LF,'B: cannot be read or is no 720 or 360 KB disk.'
-	DB	CR,LF,'For a new disk use NEWDISK F or NEWDISK FS$'
+M_SEL:	DB	CR,LF,'B: cannot be read or is no 720 or',CR,LF,'360 KB disk.'
+	DB	CR,LF,'For a new disk use NEWDISK F or FS$'
 M_NOF:	DB	CR,LF,'Drive B: cannot format$'
 M_HARD:	DB	CR,LF,'B: is not a floppy disk, not formatted$'
 M_CHO:	DB	CR,LF,'2 sides = 720 KB, 1 side = 360 KB: $'
