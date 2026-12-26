@@ -1,13 +1,23 @@
 ; NEWDISK - make the 720 KB disk in B: an empty CP/M disk
 ; NEWDISK      for files only
 ; NEWDISK S    also copy the system from A:, so that it can be started
-; The disk must be formatted already. Uses the BIOS directly.
+; NEWDISK F    format it first, with the routine of the disk ROM. Also FS
+; Uses the BIOS directly.
 	.Z80
 
 BDOS	EQU	5
 ARG	EQU	5Dh
 CR	EQU	13
 LF	EQU	10
+RDSLT	EQU	0Ch		;MSX calls, our BIOS has them in page 0
+CALSLT	EQU	1Ch
+PHYDIO	EQU	0FFA7h
+TARGET	EQU	0F33Fh		;the drive the disk ROM asks for
+CHOICE	EQU	4019h		;disk ROM
+DSKFMT	EQU	401Ch
+DRVTBL	EQU	0FB21h		;drives and slot of the first disk ROM
+WORK	EQU	8000h		;must be above the disk ROM
+WORKLN	EQU	4000h
 OFF	EQU	4		;tracks in front of the directory
 SPT	EQU	36		;records in a track
 DIRREC	EQU	32		;records in the directory
@@ -15,15 +25,19 @@ DIRREC	EQU	32		;records in the directory
 	LD	SP,STACK
 	LD	DE,M_TITL
 	CALL	PRINT
-	LD	A,(ARG)
+	LD	HL,ARG
+LETTER:	LD	A,(HL)
+	INC	HL
 	CP	' '
 	JR	Z,ASK
+	LD	DE,SYS
 	CP	'S'
+	JR	Z,LETT1
+	LD	DE,FMT
+	CP	'F'
 	JR	NZ,USAGE
-	LD	(SYS),A
-	LD	A,(ARG+1)
-	CP	' '
-	JR	Z,ASK
+LETT1:	LD	(DE),A
+	JR	LETTER
 USAGE:	LD	DE,M_USE
 	JP	QUIT
 ASK:	LD	DE,M_ASK
@@ -63,6 +77,9 @@ ASK:	LD	DE,M_ASK
 	LD	DE,M_READ
 	JP	NZ,QUIT
 WRSYS:
+	LD	A,(FMT)
+	OR	A
+	CALL	NZ,FORMAT
 	LD	C,1
 	LD	DE,0		;the BIOS looks at the disk
 	CALL	SELECT
@@ -144,6 +161,86 @@ MOVE3:	LD	HL,(COUNT)
 	JR	NZ,MOVE1
 	RET
 
+FORMAT:
+	LD	HL,(DRVTBL)
+	LD	A,H
+	LD	(SLOT),A
+	LD	A,L
+	CP	2		;is B: a drive of this ROM?
+	LD	DE,M_NOF
+	JP	C,QUIT
+	OR	A		;what is there now? This also asks for the disk
+	LD	A,1
+	LD	BC,1F9h
+	LD	DE,0
+	LD	HL,WORK
+	CALL	PHYDIO
+	JR	C,FORM2		;not readable: a new disk
+	LD	A,(WORK)
+	CP	0EBh
+	JR	Z,FORM1
+	CP	0E9h
+	JR	NZ,FORM2
+FORM1:	LD	HL,(WORK+19)	;never format a hard disk or a card
+	LD	DE,1440
+	OR	A
+	SBC	HL,DE
+	JR	Z,FORM2
+	ADD	HL,DE
+	LD	DE,720
+	OR	A
+	SBC	HL,DE
+	LD	DE,M_HARD
+	JP	NZ,QUIT
+FORM2:	LD	IX,CHOICE	;the ROM's own question
+	CALL	ROM
+	LD	A,H
+	OR	L
+	LD	A,1
+	JR	Z,FORM4
+FORM3:	LD	A,(SLOT)
+	PUSH	HL
+	CALL	RDSLT
+	POP	HL
+	INC	HL
+	OR	A
+	JR	Z,FORM5
+	PUSH	HL
+	LD	E,A
+	LD	C,2
+	CALL	BDOS
+	POP	HL
+	JR	FORM3
+FORM5:	LD	DE,M_CHO
+	CALL	PRINT
+	LD	C,1
+	CALL	BDOS
+	SUB	'0'
+	LD	DE,M_NO
+	JP	C,QUIT
+	JP	Z,QUIT
+	CP	10
+	JP	NC,QUIT
+FORM4:	PUSH	AF
+	LD	DE,M_FMT
+	CALL	PRINT
+	POP	AF
+	LD	HL,TARGET
+	LD	(HL),1		;B:, if it asks again
+	LD	DE,100h
+	LD	HL,WORK
+	LD	BC,WORKLN
+	LD	IX,DSKFMT
+	CALL	ROM
+	RET	NC
+	OR	A
+	LD	DE,M_PROT
+	JP	Z,QUIT
+	LD	DE,M_FERR
+	JP	QUIT
+ROM:	LD	IY,(SLOT-1)
+	JP	CALSLT
+
 SELECT:	LD	A,9*3
 BIOS:				;A = place in the jump table
 	LD	HL,(1)
@@ -163,19 +260,30 @@ HEAD:	DB	0EBh,0FEh,90h,'CPM 2.2 '
 	RET			;C01Eh: nothing to start
 HEADE:
 
-M_TITL:	DB	'NEWDISK 1.0  for CP/M 2.2',CR,LF,'$'
+M_TITL:	DB	'NEWDISK 1.1  for CP/M 2.2',CR,LF,'$'
 M_USE:	DB	'NEWDISK      empty disk for files',CR,LF
-	DB	'NEWDISK S    the same with the system of A:',CR,LF,'$'
+	DB	'NEWDISK S    the same with the system of A:',CR,LF
+	DB	'NEWDISK F    format a new disk first, also FS',CR,LF,'$'
 M_ASK:	DB	'This erases ALL files on the disk in B:',CR,LF
 	DB	'Go on (Y/N)? $'
 M_NO:	DB	CR,LF,'Nothing changed$'
 M_CRLF:	DB	CR,LF,'$'
 M_READ:	DB	CR,LF,'Cannot read the system from A:$'
-M_SEL:	DB	CR,LF,'B: is not a 720 KB disk$'
+M_SEL:	DB	CR,LF,'B: cannot be read or is not a 720 KB disk.'
+	DB	CR,LF,'For a new disk use NEWDISK F or NEWDISK FS$'
+M_NOF:	DB	CR,LF,'Drive B: cannot format$'
+M_HARD:	DB	CR,LF,'B: is not a floppy disk, not formatted$'
+M_CHO:	DB	CR,LF,'Take 2 sides, 80 tracks (720 KB): $'
+M_FMT:	DB	CR,LF,'Formatting...$'
+M_PROT:	DB	CR,LF,'The disk is write protected$'
+M_FERR:	DB	CR,LF,'Formatting failed. Is the disk write protected?$'
 M_WRIT:	DB	CR,LF,'Write error$'
 M_OK:	DB	CR,LF,'The disk is ready$'
 
 SYS:	DB	0
+FMT:	DB	0
+	DB	0
+SLOT:	DB	0
 NSYS:	DW	0		;records of the system tracks to write
 WHAT:	DB	0
 SECTOR:	DB	0

@@ -36,12 +36,15 @@ Drives:
 `COPY *.* B:` reads as many files as fit into the memory, then writes them, so with one drive it needs few changes of the disk
 (PIP needs more).
 
-A disk for B: must be formatted to 720 KB (by MSX-DOS, MSX-BASIC or a modern computer) and then prepared once:
+A disk for B: must be prepared once:
 
     NEWDISK       erases the disk in B: and makes it an empty CP/M disk
     NEWDISK S     the same with the system of A:, so that it can be started
+    NEWDISK F     formats it first, for a new disk. NEWDISK FS does all of it
 
-`NEWDISK S` and `COPY *.* B:` make a complete copy of this disk. **CP/M does not notice DOS files on a 720 KB disk and would write
+F uses the formatting routine of the MSX disk ROM, which may ask a question of its own: choose two sides, 80 tracks.
+
+`NEWDISK FS` and `COPY *.* B:` make a complete copy of this disk. **CP/M does not notice DOS files on a 720 KB disk and would write
 over them.** DOS disks of other sizes, such as a partition of a hard disk or an SD card, are refused with "Select".
 With one drive stay on A: and use B: for copying: on B: every command asks for A: first.
 
@@ -86,7 +89,7 @@ program, so a CP/M disk must stay in the drive.
 
 ## Versions
 
-- **0.3**: drive B:, also with a single drive. NEWDISK prepares disks. COPY 1.1 reads several files before it writes.
+- **0.3**: drive B:, also with a single drive. NEWDISK formats and prepares disks. COPY 1.1 reads several files before it writes.
 - **0.2**: BBC BASIC; it switches CAPS on, because its keywords must be capitals. Bug fixed: calls to the MSX ROM changed the second register set of the Z80 (AF', BC', DE', HL'). BBC BASIC
   needs it, and LIST printed garbage; other programs could have failed too.
 - **0.1**: the first version.
