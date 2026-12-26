@@ -3,6 +3,7 @@ screen, keyboard and clock part, not by R.T.Russell. The rest is his source
 as published in the cpmish project. He is not responsible for this version.
 (C) Copyright R.T.Russell 1984-2000. Free to use, change and redistribute.
 Leave with *BYE, stop a program with ESC.
+Keywords must be capitals, so CAPS is on; SHIFT gives small letters.
 
                               BBC BASIC (Z80)
 

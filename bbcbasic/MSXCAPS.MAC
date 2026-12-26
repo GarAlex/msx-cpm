@@ -1,0 +1,15 @@
+; Part of MSXTERM.MAC that does not fit into its 256 bytes
+
+	.Z80
+	GLOBAL	CAPS
+CAPST	EQU	0FCABh
+
+CAPS:	LD	(CAPST),A
+	OR	A
+	LD	A,0Ch		;CAPS lamp on
+	JR	NZ,CAPS1
+	INC	A		;off
+CAPS1:	OUT	(0ABh),A
+	RET
+
+	END

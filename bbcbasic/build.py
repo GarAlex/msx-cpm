@@ -34,13 +34,15 @@ def assemble(name,text):
         open(cache+'.prn','w',encoding='latin1').write(prn);open(cache+'.rel','wb').write(rel);return rel,prn
 def build():
     names=['main','exec','eval','fpp','sorry','cmos','ram']
-    src=[open(os.path.join(here,'MSXTERM.MAC')).read().replace('\n','\r\n')+'\x1a']+[convert(open(os.path.join(here,'src',n+'.z80'),encoding='latin1').read()) for n in names]
-    with ThreadPoolExecutor(4) as e:res=list(e.map(assemble,['MSXTERM']+names,src))
+    own=[open(os.path.join(here,n+'.MAC')).read().replace('\n','\r\n')+'\x1a' for n in('MSXTERM','MSXCAPS')]
+    src=own[:1]+[convert(open(os.path.join(here,'src',n+'.z80'),encoding='latin1').read()) for n in names]+own[1:]
+    with ThreadPoolExecutor(4) as e:res=list(e.map(assemble,['MSXTERM']+names+['MSXCAPS'],src))
     if any(r is None for r,_ in res):sys.exit('\n'.join(p for r,p in res if r is None))
     rel=[r for r,_ in res]
-    code=[('MSXTERM',rel[0],0x100)]+[(n,r,0x200 if n=='main' else None) for n,r in zip(names[:-1],rel[1:])]
-    b,pub=link(code+[('ram',rel[-1],0x3B00)])
+    code=[('MSXTERM',rel[0],0x100)]+[(n,r,0x200 if n=='main' else None) for n,r in zip(names[:-1],rel[1:])]+[('MSXCAPS',rel[-1],None)]
+    b,pub=link(code+[('ram',rel[-2],0x3B00)])
     if len(b)+0x100>0x3B00:sys.exit('the program is too long: %04X'%(len(b)+0x100))
+    if pub['EDTAB']!=0x1F4:sys.exit('MSXTERM.MAC is not 256 bytes long: %04X'%pub['EDTAB'])
     return b,pub
 if __name__=='__main__':
     b,pub=build();o=sys.argv[1] if len(sys.argv)>1 else os.path.join(here,'../langs/BBCBASIC.COM')

@@ -8,18 +8,24 @@ RG9SAV	EQU	0FFE8h		;bit 1: 50 Hz
 LINLEN	EQU	0F3B0h		;screen width
 CSRY	EQU	0F3DCh		;cursor, from 1
 CSRX	EQU	0F3DDh
+CAPST	EQU	0FCABh		;CAPS lock, 0 = off
 JIFFY	EQU	0FC9Eh		;counts the interrupts
 
-	EXTRN	START
-	GLOBAL	CLRSCN,PUTCSR,GETCSR,PUTIME,GETIME,GETKEY,BYE
+	EXTRN	START,CAPS
+	GLOBAL	CLRSCN,PUTCSR,GETCSR,PUTIME,GETIME,GETKEY,BYE,EDTAB
 
-	LD	A,(LINLEN)
+BEGIN:	LD	A,(LINLEN)
 	LD	(EDTAB),A
-	LD	HL,(JIFFY)
-	LD	(LAST),HL
+	CALL	PUTI1
+	LD	A,(CAPST)	;keywords are capitals: CAPS on, as on the BBC Micro
+	LD	(OLDCAP),A
+	LD	A,0FFh
+	CALL	CAPS
 	JP	START
 
-BYE	EQU	0
+BYE:	LD	A,(OLDCAP)	;back to CP/M, CAPS as it was
+	CALL	CAPS
+	RST	0
 
 CLRSCN:	LD	A,12
 OUTA:	PUSH	BC		;write A
@@ -55,7 +61,7 @@ GETCSR:	LD	DE,(CSRX)
 
 PUTIME:	LD	(TIME),HL	;DEHL in 1/100 seconds
 	LD	(TIME+2),DE
-	LD	HL,(JIFFY)
+PUTI1:	LD	HL,(JIFFY)
 	LD	(LAST),HL
 	RET
 
@@ -71,8 +77,7 @@ GETIME:	PUSH	BC		;DEHL: time. Only DE, HL and A are changed
 	CALL	ADDT		;50 Hz: 2/100 each
 	CALL	ADDT
 	JR	GT9
-HZ60:	LD	DE,5		;60 Hz: 5/300 each. Work in thirds
-GT1:	CALL	DIV3		;HL = HL/3, A = rest
+HZ60:	CALL	DIV3		;60 Hz: 5/300 each. HL = HL/3, A = rest
 	LD	B,A
 	LD	C,5
 GT2:	CALL	ADDT
@@ -144,8 +149,9 @@ GETK2:	POP	HL
 TIME:	DW	0,0
 LAST:	DW	0
 LEFT3:	DB	0
+OLDCAP:	DB	0
 FREE1:
-	DS	0F4h-(FREE1-CLRSCN+0Fh)
+	DS	0F4h-(FREE1-BEGIN)
 
 EDTAB:	DB	80		;width
 	DB	30,31		;cursor up, down: start and end by single steps

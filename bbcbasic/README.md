@@ -9,4 +9,7 @@ This is an **altered version** of R. T. Russell's BBC BASIC (Z80) 3.00. Copyrigh
 - `build.py`: rewrites a few names for M80 and links the modules at the original addresses.
 - `bbcbasic.txt`: the author's description.
 
+Keywords must be capitals; small letters are for names of variables. So CAPS is switched on at the start, as on the BBC Micro, and
+set back by `*BYE`. With SHIFT you get small letters.
+
 Graphics, colour and sound statements still answer "Sorry". Leave BASIC with `*BYE`, stop a program with ESC.
