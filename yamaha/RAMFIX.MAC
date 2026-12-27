@@ -1,0 +1,57 @@
+; Sets up the RAM disk H: of the CP/M in the Yamaha YIS-503IIIR ROM. build.py
+; puts it in place of the routine at E8D2h, which stops on computers with 64 KB
+; (it removes drive G: instead of H:, so H: is cleared on top of CP/M), never
+; ends with a 4 MB mapper, and with more than 576 KB makes H: larger than its
+; disk parameters allow. Our own code; 69 bytes is the most that fits.
+
+MAPPER	EQU	0FDh		;memory page seen at 4000h
+KEEP	EQU	0EABDh		;the BIOS wants the old page number here
+DRVH	EQU	0DDBDh		;drive table, entry of H:
+DSMH	EQU	0E094h		;number of the last block of H:
+MOST	EQU	36		;4 pages for CP/M and 32 for H:, 512 KB
+
+	.z80
+
+	DI
+	IN	A,(MAPPER)
+	LD	(KEEP),A
+	XOR	A
+MARK:				;write its number into each page, 255 down to 0:
+	DEC	A		;pages that do not exist end up with the number
+	OUT	(MAPPER),A	;of the real page behind them
+	LD	(4000h),A
+	OR	A
+	JR	NZ,MARK
+	LD	B,A
+COUNT:
+	INC	B
+	LD	A,B
+	CP	MOST
+	JR	Z,FOUND
+	OUT	(MAPPER),A
+	LD	A,(4000h)
+	CP	B
+	JR	Z,COUNT
+FOUND:
+	LD	A,B		;number of pages
+	CP	5
+	JR	NC,SIZE
+	LD	HL,0		;64 KB: there is no H:
+	LD	(DRVH),HL
+	JR	DONE
+SIZE:
+	ADD	A,-4		;8 blocks of 2 KB in a page
+	LD	L,A
+	LD	H,0
+	ADD	HL,HL
+	ADD	HL,HL
+	ADD	HL,HL
+	DEC	HL
+	LD	(DSMH),HL
+DONE:
+	LD	A,(KEEP)
+	OUT	(MAPPER),A
+	EI
+	RET
+
+	END

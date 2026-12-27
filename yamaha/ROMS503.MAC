@@ -1,0 +1,117 @@
+; Save the ROMs of a Yamaha YIS-503IIIR (with CP/M and the network module) to
+; files of 16 KB each. Runs under MSX-DOS 1 or 2. Needs 96 KB free on the disk.
+; Without the module its two files are written too, but have no useful contents.
+
+RDSLT	EQU	000Ch
+EXPTBL	EQU	0FCC1h
+BUF	EQU	8000h
+
+	.z80
+
+	LD	A,(EXPTBL+3)
+	OR	A
+	LD	DE,E_SLOT
+	JP	P,LAST		;slot 3 must be expanded
+	LD	DE,HELLO
+	CALL	PRINT
+	LD	IX,TABLE
+FILE:
+	LD	A,(IX+0)
+	INC	A		;0FFh ends the table, slot 0 is 00h
+	LD	DE,DONE
+	JP	Z,LAST
+	PUSH	IX
+	POP	HL
+	INC	HL
+	INC	HL
+	LD	DE,FCB+1
+	LD	BC,11
+	LDIR
+	LD	H,D		;clear the rest of the FCB
+	LD	L,E
+	LD	(HL),0
+	INC	DE
+	LD	BC,24
+	LDIR
+	LD	DE,FCB+1
+	CALL	PRINT		;the 0 above is replaced below
+	LD	H,(IX+1)
+	LD	L,0
+	LD	DE,BUF
+READ:
+	PUSH	IX
+	PUSH	HL
+	PUSH	DE
+	LD	A,(IX+0)
+	CALL	RDSLT
+	POP	DE
+	POP	HL
+	POP	IX
+	LD	(DE),A
+	INC	HL
+	INC	DE
+	LD	A,D
+	CP	0C0h
+	JR	NZ,READ
+	EI
+	LD	DE,BUF
+	LD	C,1Ah
+	CALL	BDOS
+	LD	C,16h
+	CALL	FCBCALL
+	LD	HL,1
+	LD	(FCB+14),HL
+	LD	HL,4000h
+	LD	C,26h
+	CALL	FCBCALL
+	LD	C,10h
+	CALL	FCBCALL
+	LD	DE,13
+	ADD	IX,DE
+	JR	FILE
+
+FCBCALL:
+	LD	DE,FCB
+	CALL	BDOS
+	OR	A
+	RET	Z
+	POP	HL
+	LD	DE,E_DISK
+LAST:
+	LD	C,9
+	CALL	5
+	JP	0
+BDOS:
+	PUSH	IX
+	CALL	5
+	POP	IX
+	RET
+PRINT:
+	LD	A,'$'
+	LD	(FCB+12),A
+	LD	C,9
+	CALL	BDOS
+	LD	DE,CRLF
+	LD	C,9
+	CALL	BDOS
+	XOR	A
+	LD	(FCB+12),A
+	RET
+
+; slot, high byte of the address, file name
+TABLE:
+	DB	00h,00h,'503BIOS ROM'	;BIOS
+	DB	00h,40h,'503BASICROM'	;BASIC
+	DB	83h,00h,'503SUB  ROM'	;sub ROM
+	DB	83h,40h,'503CPM  ROM'	;CP/M
+	DB	8Fh,40h,'503NET1 ROM'	;network module
+	DB	8Fh,80h,'503NET2 ROM'
+	DB	0FFh
+HELLO:	DB	'Saving 6 ROM files, please wait$'
+DONE:	DB	'All 6 files saved$'
+E_SLOT:	DB	'This is not the YIS-503IIIR slot layout$'
+E_DISK:	DB	'Disk error or disk full$'
+CRLF:	DB	0Dh,0Ah,'$'
+FCB:	DS	37
+
+	END

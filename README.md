@@ -62,21 +62,22 @@ programs, so few people asked. There was a CP/M 3 disk from RVS Datentechnik in 
 
 **It was in a ROM.** The Yamaha YIS-503IIIR, the MSX2 used in Soviet school classes, has "MSX-2 CP/M V2.2, NET-SHELL Version"
 of 29 October 1987 in an internal ROM, started with `CALL CPM`. The pupils' computers had no disk drive: programs came over the
-class network and were kept in a RAM disk, drive H:. We saved the ROMs of a real one with a small program from an SD card.
+class network and were kept in a RAM disk, drive H:. We saved the ROMs of a real one with a small program,
+[`ROMS503`](yamaha/ROMS503.MAC), from an SD card.
 
 **It could already read floppies.** The BIOS in that ROM calls the MSX disk ROM through the documented hook at FFA7h. So a
-bootable disk needed only a boot sector of 71 bytes that loads the same code at the same address. It worked in the emulator.
+bootable disk needed only a small [boot sector](BOOT.MAC) that loads the same code at the same address. It worked in the emulator.
 
 **Then a real Sanyo stopped at a blue screen.** Only the function key line was there. In the emulator the same machine worked
 with 128 KB and stopped with 64 KB. Yamaha's BIOS knows that a 64 KB computer cannot have the RAM disk and removes it from its
 drive table, but it clears the wrong entry: G: (the floppy drive in 360 KB format) instead of H:. Then it formats a RAM disk that
 does not exist, on top of itself. The YIS-503IIIR has 128 KB, so nobody noticed. The same routine never ended with 4 MB.
 
-**With that routine repaired it worked** on the Sanyo, also with a memory mapper, with Turbo Pascal running from the RAM disk.
+**With [that routine repaired](yamaha/RAMFIX.MAC) it worked** on the Sanyo, also with a memory mapper, with Turbo Pascal running from the RAM disk.
 
-**But it could not be shared.** The disk contained Yamaha's code, and a tool that takes it from the user's own ROM would help only
-the few people who have that computer. CP/M itself, however, may be distributed freely. Only the BIOS was missing: the part every
-computer maker had to write. So we write one for MSX.
+**But it could not be shared.** The disk contained Yamaha's code, and few people have that computer. If you do, you can make the
+same disk from your own ROM: **[how to do it, with all scripts and sources](yamaha/README.md)**. For everybody else: CP/M itself may
+be distributed freely. Only the BIOS was missing: the part every computer maker had to write. So we wrote one for MSX.
 
 **First for MSX2 only.** The ROM came from an MSX2, and so did the computers we tested on. An MSX2 also has what CP/M likes: 80
 columns, and enough video memory to keep a copy of CCP and BDOS, so the diskette is not needed after every program.
@@ -150,7 +151,7 @@ Terms checked on 2026-12-25 on the authors' own pages.
 [Turbo Pascal](https://en.wikipedia.org/wiki/Turbo_Pascal), [MBASIC](https://en.wikipedia.org/wiki/MBASIC),
 [M80 and L80](https://en.wikipedia.org/wiki/Microsoft_MACRO-80), [WordStar](https://en.wikipedia.org/wiki/WordStar),
 [dBASE](https://en.wikipedia.org/wiki/DBase), [muLISP](https://en.wikipedia.org/wiki/MuLISP). We tried Turbo Pascal and MBASIC.
-Everything from the [Yamaha](https://www.msx.org/wiki/Yamaha_YIS-503IIIR) ROM is left out too.
+Everything from the [Yamaha](https://www.msx.org/wiki/Yamaha_YIS-503IIIR) ROM is left out too; with your own ROM, [make a disk from it](yamaha/README.md).
 
 To make a disk with more programs, name their files after `langs/*` in the `mkdisk.py` command above.
 

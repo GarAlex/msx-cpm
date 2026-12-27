@@ -2,3 +2,6 @@ build/
 home/
 __pycache__/
 .DS_Store
+*.ROM
+*.rom
+*yamaha*.dsk
